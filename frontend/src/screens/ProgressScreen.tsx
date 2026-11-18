@@ -98,13 +98,15 @@ function SiteProgress() {
   const remove = (entry: ProgressEntry) => {
     showAlert('Delete progress entry?', entry.stage + ' · ' + fmtDate(entry.date), [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try {
-          await api.deleteProgress(entry.siteId, entry.id);
-          if (editing?.id === entry.id) setShowForm(false);
-          await load();
-        } catch (error) { showAlert('Delete failed', String(error)); }
-      } },
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          try {
+            await api.deleteProgress(entry.siteId, entry.id);
+            if (editing?.id === entry.id) setShowForm(false);
+            await load();
+          } catch (error) { showAlert('Delete failed', String(error)); }
+        }
+      },
     ]);
   };
 
