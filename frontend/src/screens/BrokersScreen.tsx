@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import { ScreenHeader, SiteBar, NoActiveSite } from '../components';
-import { useSites } from '../store';
+import { useAuth, useSites } from '../store';
+import { canManageBrokers, canDeleteBroker, canRecordBrokerPayout } from '../permissions';
 import { Badge, Button, Card, Empty, Field, ScreenGradient, TextInput } from '../ui';
 import { useAppTheme } from '../themeContext';
 import { fmtMoney } from '../format';
@@ -26,6 +27,10 @@ export default function BrokersScreen() {
 }
 
 function Partners({siteId}:{siteId:string}) {
+  const { user } = useAuth();
+  const canManage = canManageBrokers(user?.role);
+  const canDelete = canDeleteBroker(user?.role);
+  const canPayout = canRecordBrokerPayout(user?.role);
   const {colors:c,isDark}=useAppTheme();
   const desktop=useDesktopLayout();
   const insets=useSafeAreaInsets();
@@ -78,7 +83,7 @@ function Partners({siteId}:{siteId:string}) {
   const matches=brokers.filter(b=>(b.name+' '+b.firm+' '+b.phone).toLowerCase().includes(search.trim().toLowerCase()));
   return <><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12,paddingBottom:48}}>
     {!broker && !form && <>
-      <View style={row}><View style={{flex:1}}><TextInput value={search} onChangeText={setSearch} placeholder="Search name, firm or phone"/></View><Button small title="Add broker" icon="add" onPress={()=>start('profile')}/></View>
+      <View style={row}><View style={{flex:1}}><TextInput value={search} onChangeText={setSearch} placeholder="Search name, firm or phone"/></View>{canManage && <Button small title="Add broker" icon="add" onPress={()=>start('profile')}/>}</View>
       {!matches.length && <Empty title={loading?'Loading brokers…':search?'No matching brokers':'No brokers yet'} subtitle="Manage your project’s channel partners here." icon="people-outline"/>}
       {matches.map(b=>{const t=brokerTotals(b);return <Card key={b.id} onPress={()=>{select(b.id);reset()}}>
         <View style={row}><Text style={[heading,{flex:1}]}>{b.name}</Text><Badge label={b.active?'Active':'Inactive'} tone={b.active?'success':'neutral'}/></View>
@@ -92,34 +97,36 @@ function Partners({siteId}:{siteId:string}) {
         <Text style={muted}>{[broker.firm,broker.phone,broker.rate+'% commission',broker.active?'Active':'Inactive'].filter(Boolean).join(' · ')}</Text>
         <View style={row}>{[['Leads',broker.leads.length],['Deals',totals.deals],['Conversion',totals.conversion+'%']].map(([k,v])=><View key={k} style={{flex:1}}><Text style={heading}>{v}</Text><Text style={muted}>{k}</Text></View>)}</View>
         <Text style={muted}>Earned {fmtMoney(totals.earned)} · Paid {fmtMoney(totals.paid)} · Commission due {fmtMoney(totals.due)}</Text>
-        <View style={row}><Button small title="Edit profile" variant="outline" onPress={()=>start('profile',broker)}/>
-          <Button small title={broker.active?'Deactivate':'Activate'} variant="outline" disabled={busy} onPress={()=>save({kind:'toggle',brokerId:broker.id})}/>
-          <Button small variant="outline" icon="trash-outline" title="Delete broker" disabled={busy} onPress={()=>remove('Delete broker?',`Permanently delete ${broker.name}, their leads, deal links and payout records? Project bookings are kept.`,{kind:'deleteBroker',brokerId:broker.id})}/>
-          <Button small title="Record payout" disabled={totals.due<=0 || busy} onPress={()=>start('pay')}/></View>
+        <View style={row}>
+          {canManage && <Button small title="Edit profile" variant="outline" onPress={()=>start('profile',broker)}/>}
+          {canManage && <Button small title={broker.active?'Deactivate':'Activate'} variant="outline" disabled={busy} onPress={()=>save({kind:'toggle',brokerId:broker.id})}/>}
+          {canDelete && <Button small variant="outline" icon="trash-outline" title="Delete broker" disabled={busy} onPress={()=>remove('Delete broker?',`Permanently delete ${broker.name}, their leads, deal links and payout records? Project bookings are kept.`,{kind:'deleteBroker',brokerId:broker.id})}/>}
+          {canPayout && <Button small title="Record payout" disabled={totals.due<=0 || busy} onPress={()=>start('pay')}/>}
+        </View>
       </Card>
     </>}
     {broker && <>
-      <View style={row}><Text style={[heading,{flex:1}]}>Lead pipeline</Text><Button small title="Add lead" icon="add" disabled={!broker.active} onPress={()=>start('lead')}/></View>
+      <View style={row}><Text style={[heading,{flex:1}]}>Lead pipeline</Text>{canManage && <Button small title="Add lead" icon="add" disabled={!broker.active} onPress={()=>start('lead')}/>}</View>
       {!broker.leads.length && <Text style={muted}>No leads recorded.</Text>}
       {[...broker.leads].reverse().map(l=><Card key={l.id} style={{gap:8}}>
         <View style={row}><Text style={[heading,{flex:1}]}>{l.name}</Text><Badge label={l.stage} tone={l.deal?'success':'neutral'}/></View>
         <Text style={muted}>{[l.date,l.phone,l.interest].filter(Boolean).join(' · ')}</Text>
         {l.deal ? <Text style={muted}>Unit {l.deal.unit} · Booking value {fmtMoney(l.deal.amount)} · Commission ({l.deal.rate}%): {fmtMoney(commissionFor(l.deal.amount,l.deal.rate))}</Text> :
-          broker.active && <View style={row}>
+          broker.active && canManage && <View style={row}>
             {(l.stage==='Lost'?['New'] as const:l.stage==='Visited'?['Lost'] as const:['Visited','Lost'] as const).map(stage=>
               <Button key={stage} small variant="outline" disabled={busy} title={stage==='New'?'Reopen':'Mark '+stage.toLowerCase()} onPress={()=>save({kind:'stage',brokerId:broker.id,leadId:l.id,stage})}/>)}
             {l.stage!=='Lost' && <Button small title={link===l.id?'Cancel':'Link booking'} onPress={()=>{setForm(null);setQuery('');setLink(link===l.id?'':l.id)}}/>}
           </View>}
         <View style={row}>
-          {l.deal && <Button small variant="outline" title="Unlink deal" disabled={busy} onPress={()=>remove('Unlink deal?', 'Remove the commission and return this lead to New? The booking is kept.',{kind:'unlinkDeal',brokerId:broker.id,leadId:l.id})}/>}
-          <Button small variant="outline" icon="trash-outline" title="Delete lead" disabled={busy} onPress={()=>remove('Delete lead?',`Remove ${l.name} and any linked commission from this broker?`,{kind:'deleteLead',brokerId:broker.id,leadId:l.id})}/>
+          {canManage && l.deal && <Button small variant="outline" title="Unlink deal" disabled={busy} onPress={()=>remove('Unlink deal?', 'Remove the commission and return this lead to New? The booking is kept.',{kind:'unlinkDeal',brokerId:broker.id,leadId:l.id})}/>}
+          {canDelete && <Button small variant="outline" icon="trash-outline" title="Delete lead" disabled={busy} onPress={()=>remove('Delete lead?',`Remove ${l.name} and any linked commission from this broker?`,{kind:'deleteLead',brokerId:broker.id,leadId:l.id})}/>}
         </View>
         {link===l.id && <><TextInput value={query} onChangeText={setQuery} placeholder="Find booking by buyer or unit"/>
           {!eligible.length && <Text style={muted}>No eligible bookings.</Text>}
           {eligible.map(b=><Button key={b.id} small variant="outline" disabled={busy} title={b.buyerName+' · '+b.unitRef+' · Booking value '+fmtMoney(b.amount)} onPress={()=>showAlert('Confirm deal',`Link this booking and earn ${fmtMoney(commissionFor(b.amount,broker.rate))} commission?`,[{text:'Cancel',style:'cancel'},{text:'Confirm',onPress:()=>void save({kind:'convert',brokerId:broker.id,leadId:l.id,bookingId:b.id})}])}/>)}
         </>}
       </Card>)}
-      {!!broker.payouts.length && <Card style={{gap:8}}><Text style={heading}>Payout history</Text>{[...broker.payouts].reverse().map(p=><View style={row} key={p.id}><Text style={[muted,{flex:1}]}>{p.date} · {fmtMoney(p.amount)} {p.reference}</Text><Button small variant="outline" title="Delete payout" disabled={busy} onPress={()=>remove('Delete payout record?',`Remove the ${fmtMoney(p.amount)} record and restore this amount to commission due?`,{kind:'deletePayout',brokerId:broker.id,payoutId:p.id})}/></View>)}</Card>}
+      {!!broker.payouts.length && <Card style={{gap:8}}><Text style={heading}>Payout history</Text>{[...broker.payouts].reverse().map(p=><View style={row} key={p.id}><Text style={[muted,{flex:1}]}>{p.date} · {fmtMoney(p.amount)} {p.reference}</Text>{canDelete && <Button small variant="outline" title="Delete payout" disabled={busy} onPress={()=>remove('Delete payout record?',`Remove the ${fmtMoney(p.amount)} record and restore this amount to commission due?`,{kind:'deletePayout',brokerId:broker.id,payoutId:p.id})}/>}</View>)}</Card>}
     </>}
   </ScrollView>
     {form && <Modal visible transparent animationType="slide" onRequestClose={()=>{if(!busy)reset()}}>

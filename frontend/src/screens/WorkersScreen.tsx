@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
-import { useSites } from '../store';
+import { useAuth, useSites } from '../store';
+import { canManageWorkers, canDeleteWorker } from '../permissions';
 import { Worker } from '../types';
 import { fmtMoney } from '../format';
 import { Badge, Button, Card, Empty, Field, ScreenGradient, Skeleton, TextInput } from '../ui';
@@ -21,6 +22,9 @@ export default function WorkersScreen(): React.ReactElement {
 function SiteWorkers() {
   const list=React.useRef<FlatList<Worker>>(null);
   const [editing,setEditing]=useState<Worker|null>(null);
+  const { user } = useAuth();
+  const canManage = canManageWorkers(user?.role);
+  const canDelete = canDeleteWorker(user?.role);
   const { activeSite, activeSiteId } = useSites();
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,7 +139,7 @@ function SiteWorkers() {
             title="Workers"
             subtitle={activeSite ? `${activeCount} active • ${activeSite.name}` : 'No site selected'}
             right={
-              activeSiteId ? (
+              activeSiteId && canManage ? (
                 <TouchableOpacity style={styles.addBtn} onPress={() => showForm ? setShowForm(false) : openForm(null)} activeOpacity={0.8}>
                   <Ionicons name={showForm ? 'close' : 'add'} size={22} color="#fff" />
                 </TouchableOpacity>
@@ -194,19 +198,25 @@ function SiteWorkers() {
                     </Text>
                     {item.phone ? <Text style={styles.wPhone}>{item.phone}</Text> : null}
                   </View>
-                  <TouchableOpacity style={styles.iconBtn} onPress={() => toggleActive(item)}>
-                    <Ionicons
-                      name={item.active ? 'pause-circle-outline' : 'play-circle-outline'}
-                      size={22}
-                      color={c.accent}
-                    />
-                  </TouchableOpacity>
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} onPress={()=>openForm(item)} style={{padding:8}}>
-                    <Ionicons name="pencil-outline" size={18} color={c.accent}/>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.trash} onPress={() => remove(item)}>
-                    <Ionicons name="trash-outline" size={18} color={c.danger} />
-                  </TouchableOpacity>
+                  {canManage && (
+                    <TouchableOpacity style={styles.iconBtn} onPress={() => toggleActive(item)}>
+                      <Ionicons
+                        name={item.active ? 'pause-circle-outline' : 'play-circle-outline'}
+                        size={22}
+                        color={c.accent}
+                      />
+                    </TouchableOpacity>
+                  )}
+                  {canManage && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} onPress={()=>openForm(item)} style={{padding:8}}>
+                      <Ionicons name="pencil-outline" size={18} color={c.accent}/>
+                    </TouchableOpacity>
+                  )}
+                  {canDelete && (
+                    <TouchableOpacity style={styles.trash} onPress={() => remove(item)}>
+                      <Ionicons name="trash-outline" size={18} color={c.danger} />
+                    </TouchableOpacity>
+                  )}
                 </Card>
               )}
               ListEmptyComponent={

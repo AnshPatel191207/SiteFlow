@@ -22,6 +22,8 @@ import {
 } from '../ui';
 import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
 import { previewPaymentReceiptPdf } from '../pdf';
+import { canAccessScreen, canViewFinancials, canManageMaterials } from '../permissions';
+import { NavScreenName } from '../drawerContext';
 
 const c = theme.colors;
 
@@ -87,8 +89,6 @@ const QUICK: {
 
 export default function HomeScreen({ navigate }: Props): React.ReactElement {
   const [gridWidth, setGridWidth] = useState(360);
-  const columns = gridWidth >= 1220 ? 8 : gridWidth >= 620 ? 4 : 2;
-  const tileWidth = Math.floor((gridWidth - 40 - 10 * (columns - 1)) / columns);
   const { user, logout } = useAuth();
   const { activeSite, activeSiteId } = useSites();
   const { isDark } = useAppTheme();
@@ -97,6 +97,69 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
   const [inventoryStats, setInventoryStats] = useState<{ total: number; booked: number; available: number; blocked: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const allowedKpis = React.useMemo(() => {
+    return KPI_META.filter((m) => {
+      if (m.key === 'totalBookingsValue' || m.key === 'totalCollected' || m.key === 'outstanding') {
+        return canViewFinancials(user?.role);
+      }
+      if (m.key === 'lowStockCount') {
+        return canManageMaterials(user?.role);
+      }
+      return canAccessScreen(user?.role, m.destination as NavScreenName);
+    });
+  }, [user?.role]);
+
+  const allowedQuick = React.useMemo(() => {
+    const ALL_QUICK = [
+      {
+        tab: 'Attendance' as const,
+        label: 'Attendance',
+        icon: 'checkmark-done-outline' as const,
+        tone: '#059669',
+        bgGrad: ['rgba(5, 150, 105, 0.18)', 'rgba(5, 150, 105, 0.05)'] as [string, string],
+      },
+      {
+        tab: 'Materials' as const,
+        label: 'Materials',
+        icon: 'cube-outline' as const,
+        tone: '#D97706',
+        bgGrad: ['rgba(217, 119, 6, 0.18)', 'rgba(217, 119, 6, 0.05)'] as [string, string],
+      },
+      {
+        tab: 'Sales' as const,
+        label: 'Sales',
+        icon: 'pricetags-outline' as const,
+        tone: '#0284C7',
+        bgGrad: ['rgba(2, 132, 199, 0.18)', 'rgba(2, 132, 199, 0.05)'] as [string, string],
+      },
+      {
+        tab: 'Progress' as const,
+        label: 'Progress',
+        icon: 'trending-up-outline' as const,
+        tone: '#6366F1',
+        bgGrad: ['rgba(99, 102, 241, 0.18)', 'rgba(99, 102, 241, 0.05)'] as [string, string],
+      },
+      {
+        tab: 'Reports' as const,
+        label: 'Reports',
+        icon: 'bar-chart-outline' as const,
+        tone: '#8B5CF6',
+        bgGrad: ['rgba(139, 92, 246, 0.18)', 'rgba(139, 92, 246, 0.05)'] as [string, string],
+      },
+      {
+        tab: 'Workers' as const,
+        label: 'Workers',
+        icon: 'people-outline' as const,
+        tone: '#EC4899',
+        bgGrad: ['rgba(236, 72, 153, 0.18)', 'rgba(236, 72, 153, 0.05)'] as [string, string],
+      },
+    ];
+    return ALL_QUICK.filter((q) => canAccessScreen(user?.role, q.tab)).slice(0, 4);
+  }, [user?.role]);
+
+  const columns = gridWidth >= 1220 ? Math.min(8, Math.max(2, allowedKpis.length)) : gridWidth >= 620 ? Math.min(4, Math.max(2, allowedKpis.length)) : 2;
+  const tileWidth = Math.floor((gridWidth - 40 - 10 * (columns - 1)) / columns);
 
   const load = useCallback(async () => {
     try {
@@ -193,8 +256,8 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
             <View style={{ marginTop: 8 }}>
               <View style={styles.kpiRow} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>
                 {loading && !kpis
-                  ? KPI_META.map((_, i) => <Skeleton key={i} height={55} style={{ width: tileWidth, borderRadius: 20 }} />)
-                  : KPI_META.map((m) => {
+                  ? allowedKpis.map((_, i) => <Skeleton key={i} height={55} style={{ width: tileWidth, borderRadius: 20 }} />)
+                  : allowedKpis.map((m) => {
                     const raw = kpis ? kpis[m.key] : 0;
                     const val = m.money ? fmtCompact(raw) : `${raw}${m.suffix || ''}`;
                     return (
@@ -232,7 +295,7 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
               ) : (
                 <>
                   {/* Hero Active Project Card */}
-                  <Card style={styles.heroProjectCard} onPress={() => navigate('Progress')}>
+                  <Card style={styles.heroProjectCard} onPress={() => navigate(canAccessScreen(user?.role, 'Progress') ? 'Progress' : 'Sites')}>
                     <View style={styles.rowBetween}>
                       <View style={{ flex: 1, paddingRight: 8 }}>
                         <View style={styles.siteTitleRow}>
@@ -277,13 +340,14 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
                     </View>
 
                     <Text style={[styles.kpiLabel, { marginTop: 6 }]}>
-                      Crew {overview?.workers ?? 0} · Present {overview?.attendanceToday?.present ?? 0} · Collected {fmtCompact(overview?.collected ?? 0)}
+                      Crew {overview?.workers ?? 0} · Present {overview?.attendanceToday?.present ?? 0}
+                      {canViewFinancials(user?.role) ? ` · Collected ${fmtCompact(overview?.collected ?? 0)}` : ''}
                     </Text>
                   </Card>
 
                   {/* Quick Actions Grid — Redesigned Glass Cards */}
                   <View style={styles.quickGrid}>
-                    {QUICK.map((q) => (
+                    {allowedQuick.map((q) => (
                       <TouchableOpacity
                         key={q.tab}
                         style={styles.quickItem}
@@ -316,97 +380,107 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
                     ))}
                   </View>
 
-                  <Card onPress={() => navigate('Sales')} style={{ padding: 12 }}>
-                    <View style={styles.rowBetween}><Text style={styles.siteName}>Inventory</Text><Ionicons name="chevron-forward" size={16} color={c.subtext} /></View>
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                      {([['Total', inventoryStats?.total], ['Booked', inventoryStats?.booked], ['Remaining', inventoryStats?.available]] as const).map(([label, value]) =>
-                        <View key={label} style={{ flex: 1 }}><Text style={styles.kpiValue}>{value ?? '—'}</Text><Text style={styles.kpiLabel}>{label}</Text></View>)}
-                    </View>
-                    {!!inventoryStats?.blocked && <Text style={styles.kpiLabel}>{inventoryStats.blocked} blocked</Text>}
-                  </Card>
-
-                  {/* Low Stock Construction Alerts */}
-                  <SectionTitle
-                    title="Critical Stock Alerts"
-                    action={
-                      <TouchableOpacity onPress={() => navigate('Materials')} activeOpacity={0.7}>
-                        <Text style={styles.link}>Manage Inventory</Text>
-                      </TouchableOpacity>
-                    }
-                  />
-                  {overview && overview.lowStock.length > 0 ? (
-                    <Card style={{ gap: 10 }}>
-                      {overview.lowStock.map((mt) => (
-                        <View key={mt.id} style={styles.lowRow}>
-                          <View style={styles.alertIconBubble}>
-                            <Ionicons name="alert" size={16} color={c.danger} />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.itemTitle}>{mt.name}</Text>
-                            <Text style={styles.itemSub}>
-                              {mt.stockQty} {mt.unit} left • Reorder threshold: {mt.reorderLevel} {mt.unit}
-                            </Text>
-                          </View>
-                          <Badge label="REORDER" tone="danger" icon="alert-circle" />
-                        </View>
-                      ))}
-                    </Card>
-                  ) : (
-                    <Card>
-                      <Empty
-                        icon="checkmark-done-circle-outline"
-                        title="Material stock healthy"
-                        subtitle="All construction materials are above safe reorder levels."
-                      />
+                  {canAccessScreen(user?.role, 'Sales') && (
+                    <Card onPress={() => navigate('Sales')} style={{ padding: 12 }}>
+                      <View style={styles.rowBetween}><Text style={styles.siteName}>Inventory</Text><Ionicons name="chevron-forward" size={16} color={c.subtext} /></View>
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                        {([['Total', inventoryStats?.total], ['Booked', inventoryStats?.booked], ['Remaining', inventoryStats?.available]] as const).map(([label, value]) =>
+                          <View key={label} style={{ flex: 1 }}><Text style={styles.kpiValue}>{value ?? '—'}</Text><Text style={styles.kpiLabel}>{label}</Text></View>)}
+                      </View>
+                      {!!inventoryStats?.blocked && <Text style={styles.kpiLabel}>{inventoryStats.blocked} blocked</Text>}
                     </Card>
                   )}
 
-                  {/* Recent Payments / Milestone Collections */}
-                  <SectionTitle
-                    title="Recent Collections"
-                    action={
-                      <TouchableOpacity onPress={() => navigate('Sales')} activeOpacity={0.7}>
-                        <Text style={styles.link}>All Payments</Text>
-                      </TouchableOpacity>
-                    }
-                  />
-                  {overview && overview.recentPayments.length > 0 ? (
-                    <Card style={{ gap: 12 }}>
-                      {overview.recentPayments.map((p) => (
-                        <View key={p.id} style={styles.payRow}>
-                          <View style={styles.payIcon}>
-                            <Ionicons name="arrow-down" size={16} color={c.success} />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.itemTitle}>{fmtMoney(p.amount)}</Text>
-                            <Text style={styles.itemSub}>
-                              {p.mode.toUpperCase()} • {fmtDate(p.date)}
-                              {p.bankName ? ` • ${p.bankName}` : ''}
-                              {p.bankBranch ? ` (${p.bankBranch})` : ''}
-                            </Text>
-                          </View>
-                          <TouchableOpacity
-                            style={styles.payReceiptBtn}
-                            onPress={() => handleGenerateReceipt(p)}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons name="receipt-outline" size={13} color="#800020" />
-                            <Text style={styles.payReceiptText}>Receipt</Text>
+                  {/* Low Stock Construction Alerts */}
+                  {canManageMaterials(user?.role) && (
+                    <>
+                      <SectionTitle
+                        title="Critical Stock Alerts"
+                        action={
+                          <TouchableOpacity onPress={() => navigate('Materials')} activeOpacity={0.7}>
+                            <Text style={styles.link}>Manage Inventory</Text>
                           </TouchableOpacity>
-                          <View style={styles.paymentTag}>
-                            <Text style={styles.paymentTagText}>INWARD</Text>
-                          </View>
-                        </View>
-                      ))}
-                    </Card>
-                  ) : (
-                    <Card>
-                      <Empty
-                        icon="wallet-outline"
-                        title="No collections logged yet"
-                        subtitle="Payments recorded for unit bookings will appear here."
+                        }
                       />
-                    </Card>
+                      {overview && overview.lowStock.length > 0 ? (
+                        <Card style={{ gap: 10 }}>
+                          {overview.lowStock.map((mt) => (
+                            <View key={mt.id} style={styles.lowRow}>
+                              <View style={styles.alertIconBubble}>
+                                <Ionicons name="alert" size={16} color={c.danger} />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.itemTitle}>{mt.name}</Text>
+                                <Text style={styles.itemSub}>
+                                  {mt.stockQty} {mt.unit} left • Reorder threshold: {mt.reorderLevel} {mt.unit}
+                                </Text>
+                              </View>
+                              <Badge label="REORDER" tone="danger" icon="alert-circle" />
+                            </View>
+                          ))}
+                        </Card>
+                      ) : (
+                        <Card>
+                          <Empty
+                            icon="checkmark-done-circle-outline"
+                            title="Material stock healthy"
+                            subtitle="All construction materials are above safe reorder levels."
+                          />
+                        </Card>
+                      )}
+                    </>
+                  )}
+
+                  {/* Recent Payments / Milestone Collections */}
+                  {canViewFinancials(user?.role) && (
+                    <>
+                      <SectionTitle
+                        title="Recent Collections"
+                        action={
+                          <TouchableOpacity onPress={() => navigate('Sales')} activeOpacity={0.7}>
+                            <Text style={styles.link}>All Payments</Text>
+                          </TouchableOpacity>
+                        }
+                      />
+                      {overview && overview.recentPayments.length > 0 ? (
+                        <Card style={{ gap: 12 }}>
+                          {overview.recentPayments.map((p) => (
+                            <View key={p.id} style={styles.payRow}>
+                              <View style={styles.payIcon}>
+                                <Ionicons name="arrow-down" size={16} color={c.success} />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.itemTitle}>{fmtMoney(p.amount)}</Text>
+                                <Text style={styles.itemSub}>
+                                  {p.mode.toUpperCase()} • {fmtDate(p.date)}
+                                  {p.bankName ? ` • ${p.bankName}` : ''}
+                                  {p.bankBranch ? ` (${p.bankBranch})` : ''}
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                style={styles.payReceiptBtn}
+                                onPress={() => handleGenerateReceipt(p)}
+                                activeOpacity={0.7}
+                              >
+                                <Ionicons name="receipt-outline" size={13} color="#800020" />
+                                <Text style={styles.payReceiptText}>Receipt</Text>
+                              </TouchableOpacity>
+                              <View style={styles.paymentTag}>
+                                <Text style={styles.paymentTagText}>INWARD</Text>
+                              </View>
+                            </View>
+                          ))}
+                        </Card>
+                      ) : (
+                        <Card>
+                          <Empty
+                            icon="wallet-outline"
+                            title="No collections logged yet"
+                            subtitle="Payments recorded for unit bookings will appear here."
+                          />
+                        </Card>
+                      )}
+                    </>
                   )}
                 </>
               )}

@@ -19,7 +19,8 @@ import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
-import { useSites } from '../store';
+import { useAuth, useSites } from '../store';
+import { canManageDocs, canDeleteDocs } from '../permissions';
 import { DocMeta } from '../types';
 import { fmtDate } from '../format';
 import { Button, Card, Empty, Field, ScreenGradient, Skeleton, TextInput } from '../ui';
@@ -67,6 +68,9 @@ async function blobToBase64(uri: string): Promise<string> {
 
 export default function DocsScreen(): React.ReactElement {
   const desktop = useDesktopLayout();
+  const { user } = useAuth();
+  const canManage = canManageDocs(user?.role);
+  const canDelete = canDeleteDocs(user?.role);
   const { activeSite, activeSiteId } = useSites();
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -230,7 +234,7 @@ export default function DocsScreen(): React.ReactElement {
             title="Documents"
             subtitle={activeSite?.name || 'No site selected'}
             right={
-              activeSiteId ? (
+              activeSiteId && canManage ? (
                 <TouchableOpacity style={styles.addBtn} onPress={pick} activeOpacity={0.8} disabled={uploading}>
                   <Ionicons name={uploading ? 'hourglass-outline' : 'cloud-upload-outline'} size={22} color="#fff" />
                 </TouchableOpacity>
@@ -249,10 +253,12 @@ export default function DocsScreen(): React.ReactElement {
               showsVerticalScrollIndicator={false}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
               ListHeaderComponent={
-                <Card style={styles.uploadHint} onPress={pick}>
-                  <Ionicons name="cloud-upload-outline" size={22} color={c.accent} />
-                  <Text style={styles.uploadText}>Tap to upload a file (max 8 MB)</Text>
-                </Card>
+                canManage ? (
+                  <Card style={styles.uploadHint} onPress={pick}>
+                    <Ionicons name="cloud-upload-outline" size={22} color={c.accent} />
+                    <Text style={styles.uploadText}>Tap to upload a file (max 8 MB)</Text>
+                  </Card>
+                ) : undefined
               }
               renderItem={({ item }) => (
                 <Card style={styles.row}>
@@ -271,9 +277,11 @@ export default function DocsScreen(): React.ReactElement {
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Share ${item.title}`} style={styles.iconBtn} onPress={() => openFile(item, 'share')}>
                     <Ionicons name="share-social-outline" size={20} color={c.accent} />
                   </TouchableOpacity>
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${item.title}`} style={styles.trash} onPress={() => remove(item)}>
-                    <Ionicons name="trash-outline" size={18} color={c.danger} />
-                  </TouchableOpacity>
+                  {canDelete && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${item.title}`} style={styles.trash} onPress={() => remove(item)}>
+                      <Ionicons name="trash-outline" size={18} color={c.danger} />
+                    </TouchableOpacity>
+                  )}
                 </Card>
               )}
               ListEmptyComponent={

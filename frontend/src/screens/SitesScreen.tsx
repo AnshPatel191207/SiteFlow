@@ -18,6 +18,7 @@ import { useAuth, useSites } from '../store';
 import { Site, SiteStatus } from '../types';
 import { Badge, Button, Card, Empty, Field, ScreenGradient, TextInput, showAlert } from '../ui';
 import { ScreenHeader } from '../components';
+import { canManageSites, canDeleteSite } from '../permissions';
 
 const STATUSES: SiteStatus[] = ['active', 'paused', 'completed'];
 
@@ -51,7 +52,8 @@ export default function SitesScreen(): React.ReactElement {
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const canManage = true;
+  const canManage = canManageSites(user?.role);
+  const canDelete = canDeleteSite(user?.role);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -360,7 +362,7 @@ export default function SitesScreen(): React.ReactElement {
                         </TouchableOpacity>
                       ) : null}
 
-                      {canManage ? (
+                      {canDelete ? (
                         <TouchableOpacity
                           style={styles.trash}
                           onPress={() => setDeleteTarget(item)}

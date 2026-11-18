@@ -9,7 +9,8 @@ import { Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
-import { useSites } from '../store';
+import { useAuth, useSites } from '../store';
+import { canMarkAttendance } from '../permissions';
 import { AttendanceRow, AttendanceStatus } from '../types';
 import { fmtMoney } from '../format';
 import { Button, Card, Empty, ScreenGradient, Skeleton } from '../ui';
@@ -39,6 +40,8 @@ export default function AttendanceScreen(): React.ReactElement {
   return <DailySheet key={activeSiteId + date} {...{date,setDate}} />;
 }
 function DailySheet({date,setDate}:{date:string;setDate:(value:string)=>void}) {
+  const { user } = useAuth();
+  const canMark = canMarkAttendance(user?.role);
   const { activeSite, activeSiteId } = useSites();
   const changeDay = (value:string) => {
     if (value===date || saving) return;
@@ -167,8 +170,9 @@ function DailySheet({date,setDate}:{date:string;setDate:(value:string)=>void}) {
                           return (
                             <TouchableOpacity
                               key={o.key}
-                              style={[styles.segBtn, on && { backgroundColor: o.tone }]}
-                              onPress={() => setStatus(item.workerId, o.key)}
+                              disabled={!canMark}
+                              style={[styles.segBtn, on && { backgroundColor: o.tone }, !canMark && { opacity: on ? 1 : 0.45 }]}
+                              onPress={() => canMark && setStatus(item.workerId, o.key)}
                             >
                               <Text style={[styles.segLabel, on && { color: '#fff' }, !on && { color: o.tone }]}>
                                 {o.label}
@@ -207,15 +211,21 @@ function DailySheet({date,setDate}:{date:string;setDate:(value:string)=>void}) {
                       {presentCount}/{sheet.length} present • est. wage today
                     </Text>
                   </View>
-                  <Button
-                    title={changed.length ? `Save (${changed.length})` : 'Saved'}
-                    onPress={save}
-                    loading={saving}
-                    disabled={changed.length === 0}
-                    icon="save-outline"
-                    variant="success"
-                    style={{ paddingHorizontal: 22 }}
-                  />
+                  {canMark ? (
+                    <Button
+                      title={changed.length ? `Save (${changed.length})` : 'Saved'}
+                      onPress={save}
+                      loading={saving}
+                      disabled={changed.length === 0}
+                      icon="save-outline"
+                      variant="success"
+                      style={{ paddingHorizontal: 22 }}
+                    />
+                  ) : (
+                    <View style={{ paddingVertical: 8, paddingHorizontal: 12, backgroundColor: 'rgba(148, 163, 184, 0.15)', borderRadius: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: c.subtext }}>View Only</Text>
+                    </View>
+                  )}
                 </View>
               ) : null}
             </>

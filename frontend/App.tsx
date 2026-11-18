@@ -32,6 +32,7 @@ import DocsScreen from './src/screens/DocsScreen';
 import { DrawerProvider, useDrawer, NavScreenName } from './src/drawerContext';
 import { navigationRef, RootTabParamList } from './src/navigationRef';
 import NavigationDrawer from './src/components/NavigationDrawer';
+import { AccessGuard } from './src/components/AccessGuard';
 import { ThemeProvider, useAppTheme } from './src/themeContext';
 
 const linking = {
@@ -64,6 +65,78 @@ function HomeTab({
   return <HomeScreen navigate={(tab, section) => tab === 'Sales' ? navigation.navigate('Sales', { section: section || 'inventory', request: Date.now() }) : navigation.navigate(tab as Exclude<keyof TabParamList, 'Sales'>)} />;
 }
 
+function GuardedSites(): React.ReactElement {
+  return (
+    <AccessGuard screen="Sites" screenLabel="Projects & Sites">
+      <SitesScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedSales(props: any): React.ReactElement {
+  return (
+    <AccessGuard screen="Sales" screenLabel="Sales & Inventory">
+      <SalesScreen {...props} />
+    </AccessGuard>
+  );
+}
+
+function GuardedProgress(): React.ReactElement {
+  return (
+    <AccessGuard screen="Progress" screenLabel="Daily Progress">
+      <ProgressScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedAttendance(): React.ReactElement {
+  return (
+    <AccessGuard screen="Attendance" screenLabel="Labor Attendance">
+      <AttendanceScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedMaterials(): React.ReactElement {
+  return (
+    <AccessGuard screen="Materials" screenLabel="Material Stock">
+      <MaterialsScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedWorkers(): React.ReactElement {
+  return (
+    <AccessGuard screen="Workers" screenLabel="Workers & Trades">
+      <WorkersScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedBrokers(): React.ReactElement {
+  return (
+    <AccessGuard screen="Brokers" screenLabel="Brokers">
+      <BrokersScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedReports(): React.ReactElement {
+  return (
+    <AccessGuard screen="Reports" screenLabel="Monthly Reports">
+      <ReportsScreen />
+    </AccessGuard>
+  );
+}
+
+function GuardedDocs(): React.ReactElement {
+  return (
+    <AccessGuard screen="Docs" screenLabel="Drawings & Files">
+      <DocsScreen />
+    </AccessGuard>
+  );
+}
+
 function Tabs(): React.ReactElement {
   const desktop = useDesktopLayout();
   const { setCurrentScreen } = useDrawer();
@@ -88,15 +161,15 @@ function Tabs(): React.ReactElement {
           }}
         >
           <Tab.Screen name="Home" component={HomeTab} />
-          <Tab.Screen name="Sites" component={SitesScreen} />
-          <Tab.Screen name="Sales" component={SalesScreen} />
-          <Tab.Screen name="Progress" component={ProgressScreen} />
-          <Tab.Screen name="Attendance" component={AttendanceScreen} />
-          <Tab.Screen name="Materials" component={MaterialsScreen} />
-          <Tab.Screen name="Workers" component={WorkersScreen} />
-          <Tab.Screen name="Brokers" component={BrokersScreen} />
-          <Tab.Screen name="Reports" component={ReportsScreen} />
-          <Tab.Screen name="Docs" component={DocsScreen} />
+          <Tab.Screen name="Sites" component={GuardedSites} />
+          <Tab.Screen name="Sales" component={GuardedSales} />
+          <Tab.Screen name="Progress" component={GuardedProgress} />
+          <Tab.Screen name="Attendance" component={GuardedAttendance} />
+          <Tab.Screen name="Materials" component={GuardedMaterials} />
+          <Tab.Screen name="Workers" component={GuardedWorkers} />
+          <Tab.Screen name="Brokers" component={GuardedBrokers} />
+          <Tab.Screen name="Reports" component={GuardedReports} />
+          <Tab.Screen name="Docs" component={GuardedDocs} />
         </Tab.Navigator>
       </View>
       {!desktop && <NavigationDrawer />}

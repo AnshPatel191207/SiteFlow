@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
-import { useSites } from '../store';
+import { useAuth, useSites } from '../store';
+import { canManageProgress, canDeleteProgress } from '../permissions';
 import { ProgressEntry } from '../types';
 import { fmtDate, todayStr } from '../format';
 import { Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
@@ -22,6 +23,9 @@ export default function ProgressScreen(): React.ReactElement {
 function SiteProgress() {
   const list = React.useRef<FlatList<ProgressEntry>>(null);
   const [editing, setEditing] = useState<ProgressEntry | null>(null);
+  const { user } = useAuth();
+  const canManage = canManageProgress(user?.role);
+  const canDelete = canDeleteProgress(user?.role);
   const { activeSite, activeSiteId } = useSites();
   const [entries, setEntries] = useState<ProgressEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -114,7 +118,7 @@ function SiteProgress() {
             title="Progress"
             subtitle={activeSite?.name || 'No site selected'}
             right={
-              activeSiteId ? (
+              activeSiteId && canManage ? (
                 <TouchableOpacity style={styles.addBtn} onPress={() => showForm ? setShowForm(false) : openForm(null)} activeOpacity={0.8}>
                   <Ionicons name={showForm ? 'close' : 'add'} size={22} color="#fff" />
                 </TouchableOpacity>
@@ -187,14 +191,18 @@ function SiteProgress() {
                           <Text style={styles.entryStage}>{item.stage || 'Progress'}</Text>
                           <Text style={styles.entryDate}>{fmtDate(item.date)}</Text>
                         </View>
-                        <TouchableOpacity style={styles.recordAction} accessibilityRole="button"
-                          accessibilityLabel={`Edit ${item.stage} progress`} onPress={() => openForm(item)}>
-                          <Ionicons name="pencil-outline" size={17} color={c.subtext} />
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.recordAction} accessibilityRole="button"
-                          accessibilityLabel={`Delete ${item.stage} progress`} onPress={() => remove(item)}>
-                          <Ionicons name="trash-outline" size={17} color={c.danger} />
-                        </TouchableOpacity>
+                        {canManage && (
+                          <TouchableOpacity style={styles.recordAction} accessibilityRole="button"
+                            accessibilityLabel={`Edit ${item.stage} progress`} onPress={() => openForm(item)}>
+                            <Ionicons name="pencil-outline" size={17} color={c.subtext} />
+                          </TouchableOpacity>
+                        )}
+                        {canDelete && (
+                          <TouchableOpacity style={styles.recordAction} accessibilityRole="button"
+                            accessibilityLabel={`Delete ${item.stage} progress`} onPress={() => remove(item)}>
+                            <Ionicons name="trash-outline" size={17} color={c.danger} />
+                          </TouchableOpacity>
+                        )}
                       </View>
                       <View style={styles.entryMeter}>
                         <View style={{ flex: 1 }}><ProgressBar value={item.percentComplete} height={6} /></View>

@@ -21,6 +21,7 @@ import { useDrawer, NavScreenName } from '../drawerContext';
 import { navigate } from '../navigationRef';
 import { useAuth, useSites } from '../store';
 import { useAppTheme } from '../themeContext';
+import { canAccessScreen } from '../permissions';
 
 const c = theme.colors;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -241,105 +242,113 @@ export default function NavigationDrawer({ permanent = false }: { permanent?: bo
               contentContainerStyle={styles.navScrollContent}
             >
               {/* Section 1: Main Operations */}
-              <Text style={styles.navSectionHeading}>OPERATIONS</Text>
-              <View style={styles.navGroup}>
-                {PRIMARY_NAV_ITEMS.map((item) => {
-                  const isActive = currentScreen === item.key;
-                  const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
+              {PRIMARY_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).length > 0 && (
+                <>
+                  <Text style={styles.navSectionHeading}>OPERATIONS</Text>
+                  <View style={styles.navGroup}>
+                    {PRIMARY_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).map((item) => {
+                      const isActive = currentScreen === item.key;
+                      const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
 
-                  return (
-                    <TouchableOpacity
-                      key={item.key}
-                      onPress={() => handleSelectScreen(item.key)}
-                      style={[styles.navItem, isActive && styles.navItemActive]}
-                      activeOpacity={0.75}
-                    >
-                      {isActive && (
-                        <LinearGradient
-                          colors={
-                            isDark
-                              ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
-                              : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
-                          }
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 0 }}
-                          style={StyleSheet.absoluteFill}
-                        />
-                      )}
-                      <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
-                        <Ionicons
-                          name={iconName}
-                          size={19}
-                          color={isActive ? c.accent : c.subtext}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
-                            {item.label}
-                          </Text>
-                          {item.badge && (
-                            <View style={styles.itemBadge}>
-                              <Text style={styles.itemBadgeText}>{item.badge}</Text>
-                            </View>
+                      return (
+                        <TouchableOpacity
+                          key={item.key}
+                          onPress={() => handleSelectScreen(item.key)}
+                          style={[styles.navItem, isActive && styles.navItemActive]}
+                          activeOpacity={0.75}
+                        >
+                          {isActive && (
+                            <LinearGradient
+                              colors={
+                                isDark
+                                  ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
+                                  : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
+                              }
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 0 }}
+                              style={StyleSheet.absoluteFill}
+                            />
                           )}
-                        </View>
-                        <Text style={styles.navSublabel} numberOfLines={1}>
-                          {item.sublabel}
-                        </Text>
-                      </View>
-                      {isActive && <View style={styles.activeBar} />}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                          <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
+                            <Ionicons
+                              name={iconName}
+                              size={19}
+                              color={isActive ? c.accent : c.subtext}
+                            />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
+                                {item.label}
+                              </Text>
+                              {item.badge && (
+                                <View style={styles.itemBadge}>
+                                  <Text style={styles.itemBadgeText}>{item.badge}</Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={styles.navSublabel} numberOfLines={1}>
+                              {item.sublabel}
+                            </Text>
+                          </View>
+                          {isActive && <View style={styles.activeBar} />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
 
               {/* Section 2: Site Management */}
-              <Text style={styles.navSectionHeading}>SITE MANAGEMENT</Text>
-              <View style={styles.navGroup}>
-                {SITE_OPS_NAV_ITEMS.map((item) => {
-                  const isActive = currentScreen === item.key;
-                  const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
+              {SITE_OPS_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).length > 0 && (
+                <>
+                  <Text style={styles.navSectionHeading}>SITE MANAGEMENT</Text>
+                  <View style={styles.navGroup}>
+                    {SITE_OPS_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).map((item) => {
+                      const isActive = currentScreen === item.key;
+                      const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
 
-                  return (
-                    <TouchableOpacity
-                      key={item.key}
-                      onPress={() => handleSelectScreen(item.key)}
-                      style={[styles.navItem, isActive && styles.navItemActive]}
-                      activeOpacity={0.75}
-                    >
-                      {isActive && (
-                        <LinearGradient
-                          colors={
-                            isDark
-                              ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
-                              : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
-                          }
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 0 }}
-                          style={StyleSheet.absoluteFill}
-                        />
-                      )}
-                      <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
-                        <Ionicons
-                          name={iconName}
-                          size={19}
-                          color={isActive ? c.accent : c.subtext}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
-                          {item.label}
-                        </Text>
-                        <Text style={styles.navSublabel} numberOfLines={1}>
-                          {item.sublabel}
-                        </Text>
-                      </View>
-                      {isActive && <View style={styles.activeBar} />}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                      return (
+                        <TouchableOpacity
+                          key={item.key}
+                          onPress={() => handleSelectScreen(item.key)}
+                          style={[styles.navItem, isActive && styles.navItemActive]}
+                          activeOpacity={0.75}
+                        >
+                          {isActive && (
+                            <LinearGradient
+                              colors={
+                                isDark
+                                  ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
+                                  : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
+                              }
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 0 }}
+                              style={StyleSheet.absoluteFill}
+                            />
+                          )}
+                          <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
+                            <Ionicons
+                              name={iconName}
+                              size={19}
+                              color={isActive ? c.accent : c.subtext}
+                            />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
+                              {item.label}
+                            </Text>
+                            <Text style={styles.navSublabel} numberOfLines={1}>
+                              {item.sublabel}
+                            </Text>
+                          </View>
+                          {isActive && <View style={styles.activeBar} />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
 
             </ScrollView>
 

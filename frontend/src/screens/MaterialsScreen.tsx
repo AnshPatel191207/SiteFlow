@@ -15,7 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
-import { useSites } from '../store';
+import { useAuth, useSites } from '../store';
+import { canManageMaterials, canDeleteMaterial } from '../permissions';
 import { Material, StockTx, StockTxType } from '../types';
 import { fmtMoney } from '../format';
 import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
@@ -38,6 +39,9 @@ const materialCatalog: Record<string, string> = {
 };
 
 export default function MaterialsScreen(): React.ReactElement {
+  const { user } = useAuth();
+  const canManage = canManageMaterials(user?.role);
+  const canDelete = canDeleteMaterial(user?.role);
   const { activeSite, activeSiteId } = useSites();
   const [materials, setMaterials] = useState<Material[]>([]);
   const [history, setHistory] = useState<StockTx[]>([]);
@@ -204,7 +208,7 @@ export default function MaterialsScreen(): React.ReactElement {
             title="Materials"
             subtitle={activeSite?.name || 'No site selected'}
             right={
-              activeSiteId ? (
+              activeSiteId && canManage ? (
                 <TouchableOpacity style={styles.addBtn} onPress={() => setShowForm((s) => !s)} activeOpacity={0.8}>
                   <Ionicons name={showForm ? 'close' : 'add'} size={22} color="#fff" />
                 </TouchableOpacity>
@@ -286,9 +290,11 @@ export default function MaterialsScreen(): React.ReactElement {
                         </View>
                         <Text style={styles.matMeta}>{fmtMoney(item.rate)} / {item.unit}</Text>
                       </View>
-                      <TouchableOpacity onPress={() => deleteMaterial(item)} style={styles.trash}>
-                        <Ionicons name="trash-outline" size={17} color={c.danger} />
-                      </TouchableOpacity>
+                      {canDelete && (
+                        <TouchableOpacity onPress={() => deleteMaterial(item)} style={styles.trash}>
+                          <Ionicons name="trash-outline" size={17} color={c.danger} />
+                        </TouchableOpacity>
+                      )}
                     </View>
 
                     <View style={styles.stockRow}>
@@ -302,11 +308,13 @@ export default function MaterialsScreen(): React.ReactElement {
                     </View>
                     <Text style={styles.reorderText}>Reorder at {item.reorderLevel} {item.unit}</Text>
 
-                    <View style={styles.actions}>
-                      <Button title="In" small variant="success" icon="add" onPress={() => openMove(item, 'inward')} style={{ flex: 1 }} />
-                      <Button title="Out" small variant="danger" icon="remove" onPress={() => openMove(item, 'issue')} style={{ flex: 1 }} />
-                      <Button title="Adjust" small variant="outline" icon="options-outline" onPress={() => openMove(item, 'adjust')} style={{ flex: 1 }} />
-                    </View>
+                    {canManage && (
+                      <View style={styles.actions}>
+                        <Button title="In" small variant="success" icon="add" onPress={() => openMove(item, 'inward')} style={{ flex: 1 }} />
+                        <Button title="Out" small variant="danger" icon="remove" onPress={() => openMove(item, 'issue')} style={{ flex: 1 }} />
+                        <Button title="Adjust" small variant="outline" icon="options-outline" onPress={() => openMove(item, 'adjust')} style={{ flex: 1 }} />
+                      </View>
+                    )}
                   </Card>
                 );
               }}

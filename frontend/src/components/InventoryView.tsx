@@ -22,6 +22,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { theme, createThemedStyles } from '../theme';
 import { useAppTheme } from '../themeContext';
+import { useAuth } from '../store';
+import { canManageInventory, canDeleteInventory } from '../permissions';
 import { api } from '../api';
 import { FlatShopImportRow, FlatShopInventory } from '../types';
 import { fmtMoney } from '../format';
@@ -56,6 +58,9 @@ export interface InventoryViewProps {
 export default function InventoryView({ siteId, siteName, onBookUnit, onInventoryUpdated }: InventoryViewProps): React.ReactElement {
   const desktop = useDesktopLayout();
   const { isDark } = useAppTheme();
+  const { user } = useAuth();
+  const canManage = canManageInventory(user?.role);
+  const canDelete = canDeleteInventory(user?.role);
   const [inventory, setInventory] = useState<FlatShopInventory[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -593,24 +598,26 @@ export default function InventoryView({ siteId, siteName, onBookUnit, onInventor
           })}
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <TouchableOpacity
-            style={[styles.actionIconBtn, { backgroundColor: '#10B981' }]}
-            onPress={handlePickAndImportXlsx}
-            activeOpacity={0.7}
-            accessibilityLabel="Import Excel"
-          >
-            <Ionicons name="document-text-outline" size={17} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionIconBtn, { backgroundColor: c.accent }]}
-            onPress={() => setShowAddModal(true)}
-            activeOpacity={0.7}
-            accessibilityLabel="Add Flat or Shop"
-          >
-            <Ionicons name="add" size={19} color="#fff" />
-          </TouchableOpacity>
-        </View>
+        {canManage && (
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <TouchableOpacity
+              style={[styles.actionIconBtn, { backgroundColor: '#10B981' }]}
+              onPress={handlePickAndImportXlsx}
+              activeOpacity={0.7}
+              accessibilityLabel="Import Excel"
+            >
+              <Ionicons name="document-text-outline" size={17} color="#fff" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionIconBtn, { backgroundColor: c.accent }]}
+              onPress={() => setShowAddModal(true)}
+              activeOpacity={0.7}
+              accessibilityLabel="Add Flat or Shop"
+            >
+              <Ionicons name="add" size={19} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {/* Status Filter Horizontal Strip */}
@@ -819,24 +826,28 @@ export default function InventoryView({ siteId, siteName, onBookUnit, onInventor
                   <Text style={[styles.detailsBtnText, { color: c.accent, fontWeight: '700' }]}>Docs</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  onPress={() => handleStartEdit(item)}
-                  style={styles.editBtn}
-                  activeOpacity={0.7}
-                  accessibilityLabel={`Edit unit ${item.unitNo}`}
-                >
-                  <Ionicons name="create-outline" size={15} color={c.accent} style={{ marginRight: 3 }} />
-                  <Text style={styles.editBtnText}>Edit</Text>
-                </TouchableOpacity>
+                {canManage && (
+                  <TouchableOpacity
+                    onPress={() => handleStartEdit(item)}
+                    style={styles.editBtn}
+                    activeOpacity={0.7}
+                    accessibilityLabel={`Edit unit ${item.unitNo}`}
+                  >
+                    <Ionicons name="create-outline" size={15} color={c.accent} style={{ marginRight: 3 }} />
+                    <Text style={styles.editBtnText}>Edit</Text>
+                  </TouchableOpacity>
+                )}
 
-                <TouchableOpacity
-                  onPress={() => handleDeleteUnit(item)}
-                  style={styles.deleteBtn}
-                  activeOpacity={0.7}
-                  accessibilityLabel={`Delete unit ${item.unitNo}`}
-                >
-                  <Ionicons name="trash-outline" size={15} color={c.danger} />
-                </TouchableOpacity>
+                {canDelete && (
+                  <TouchableOpacity
+                    onPress={() => handleDeleteUnit(item)}
+                    style={styles.deleteBtn}
+                    activeOpacity={0.7}
+                    accessibilityLabel={`Delete unit ${item.unitNo}`}
+                  >
+                    <Ionicons name="trash-outline" size={15} color={c.danger} />
+                  </TouchableOpacity>
+                )}
 
                 {item.status === 'available' && onBookUnit && (
                   <TouchableOpacity
@@ -960,31 +971,37 @@ export default function InventoryView({ siteId, siteName, onBookUnit, onInventor
                     }}
                   />
                 )}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      title="Edit Details"
-                      variant="outline"
-                      icon="create-outline"
-                      onPress={() => {
-                        const u = selectedUnit;
-                        setSelectedUnit(null);
-                        if (u) handleStartEdit(u);
-                      }}
-                    />
+                {(canManage || canDelete) && (
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    {canManage && (
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          title="Edit Details"
+                          variant="outline"
+                          icon="create-outline"
+                          onPress={() => {
+                            const u = selectedUnit;
+                            setSelectedUnit(null);
+                            if (u) handleStartEdit(u);
+                          }}
+                        />
+                      </View>
+                    )}
+                    {canDelete && (
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          title="Delete"
+                          variant="danger"
+                          icon="trash-outline"
+                          onPress={() => {
+                            const u = selectedUnit;
+                            if (u) handleDeleteUnit(u);
+                          }}
+                        />
+                      </View>
+                    )}
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      title="Delete"
-                      variant="danger"
-                      icon="trash-outline"
-                      onPress={() => {
-                        const u = selectedUnit;
-                        if (u) handleDeleteUnit(u);
-                      }}
-                    />
-                  </View>
-                </View>
+                )}
                 <Button
                   title="કાનૂની દસ્તાવેજ (બાનાખત / વેચાણ દસ્તાવેજ)"
                   variant="primary"

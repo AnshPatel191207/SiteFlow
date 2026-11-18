@@ -360,7 +360,7 @@ const toMaterialDto = (m: any) => ({
   reorderLevel: m.reorderLevel,
 });
 
-r.get('/sites/:siteId/materials', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/materials', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const materials = await Material.find({ siteId }).sort({ name: 1 });
@@ -382,7 +382,7 @@ r.get('/sites/:siteId/materials', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.post('/sites/:siteId/materials', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/materials', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const material = await Material.create({ ...req.body, siteId: req.params.siteId });
     res.status(201).json({ material: toMaterialDto(material) });
@@ -391,7 +391,7 @@ r.post('/sites/:siteId/materials', requireAuth, async (req: Request, res: Respon
   }
 });
 
-r.patch('/materials/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.patch('/materials/:id', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const material = await Material.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!material) {
@@ -404,7 +404,7 @@ r.patch('/materials/:id', requireAuth, async (req: Request, res: Response): Prom
   }
 });
 
-r.delete('/materials/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.delete('/materials/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     await Material.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
@@ -413,7 +413,7 @@ r.delete('/materials/:id', requireAuth, async (req: Request, res: Response): Pro
   }
 });
 
-r.post('/materials/:id/move', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/materials/:id/move', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { type, qty, note } = req.body;
     const material = await Material.findById(req.params.id);
@@ -465,7 +465,7 @@ r.get('/workers', requireAuth, async (req: Request, res: Response): Promise<void
   }
 });
 
-r.post('/workers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/workers', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const worker = await Worker.create(req.body);
     res.status(201).json({ worker: toWorkerDto(worker) });
@@ -474,7 +474,7 @@ r.post('/workers', requireAuth, async (req: Request, res: Response): Promise<voi
   }
 });
 
-r.patch('/workers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.patch('/workers/:id', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const worker = await Worker.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!worker) {
@@ -487,7 +487,7 @@ r.patch('/workers/:id', requireAuth, async (req: Request, res: Response): Promis
   }
 });
 
-r.delete('/workers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.delete('/workers/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     await Worker.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
@@ -516,7 +516,7 @@ r.get('/sites/:siteId/attendance', requireAuth, async (req: Request, res: Respon
   }
 });
 
-r.post('/sites/:siteId/attendance', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/attendance', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const { workerId, date, status } = req.body;
@@ -531,7 +531,7 @@ r.post('/sites/:siteId/attendance', requireAuth, async (req: Request, res: Respo
   }
 });
 
-r.post('/sites/:siteId/attendance/bulk', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/attendance/bulk', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const { date, status } = req.body;
@@ -568,7 +568,7 @@ const toBookingDto = (b: any, collected = 0) => ({
   updatedAt: b.updatedAt?.toISOString?.() || new Date().toISOString(),
 });
 
-r.get('/sites/:siteId/bookings', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const { search } = req.query;
@@ -598,7 +598,7 @@ r.get('/sites/:siteId/bookings', requireAuth, async (req: Request, res: Response
   }
 });
 
-r.post('/sites/:siteId/bookings', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const booking = await Booking.create({
@@ -619,7 +619,7 @@ r.post('/sites/:siteId/bookings', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.patch('/bookings/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.patch('/bookings/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     const booking = await Booking.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!booking) {
@@ -634,7 +634,7 @@ r.patch('/bookings/:id', requireAuth, async (req: Request, res: Response): Promi
   }
 });
 
-r.delete('/bookings/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.delete('/bookings/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (booking && booking.unitRef) {
@@ -665,7 +665,7 @@ const toPaymentDto = (p: any) => ({
   createdAt: p.createdAt?.toISOString?.() || new Date().toISOString(),
 });
 
-r.get('/bookings/:bookingId/payments', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/bookings/:bookingId/payments', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const payments = await Payment.find({ bookingId: req.params.bookingId }).sort({ date: -1 });
     res.json({ payments: payments.map(toPaymentDto) });
@@ -674,7 +674,7 @@ r.get('/bookings/:bookingId/payments', requireAuth, async (req: Request, res: Re
   }
 });
 
-r.get('/sites/:siteId/payments', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/payments', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const payments = await Payment.find({ siteId: req.params.siteId }).sort({ date: -1 });
     res.json({ payments: payments.map(toPaymentDto) });
@@ -683,7 +683,7 @@ r.get('/sites/:siteId/payments', requireAuth, async (req: Request, res: Response
   }
 });
 
-r.post('/bookings/:bookingId/payments', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/bookings/:bookingId/payments', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const booking = await Booking.findById(req.params.bookingId);
     if (!booking) {
@@ -715,7 +715,7 @@ const toProgressDto = (p: any) => ({
   notes: p.notes,
 });
 
-r.get('/sites/:siteId/progress', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/progress', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const entries = await ProgressEntry.find({ siteId: req.params.siteId }).sort({ date: -1 });
     res.json({ entries: entries.map(toProgressDto) });
@@ -724,7 +724,7 @@ r.get('/sites/:siteId/progress', requireAuth, async (req: Request, res: Response
   }
 });
 
-r.post('/sites/:siteId/progress', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/progress', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const entry = await ProgressEntry.create({
       ...req.body,
@@ -737,7 +737,7 @@ r.post('/sites/:siteId/progress', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.patch('/sites/:siteId/progress/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.patch('/sites/:siteId/progress/:id', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const entry = await ProgressEntry.findByIdAndUpdate(req.params.id, req.body, { new: true });
     res.json({ entry: entry ? toProgressDto(entry) : null });
@@ -746,7 +746,7 @@ r.patch('/sites/:siteId/progress/:id', requireAuth, async (req: Request, res: Re
   }
 });
 
-r.delete('/sites/:siteId/progress/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.delete('/sites/:siteId/progress/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     await ProgressEntry.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
@@ -773,7 +773,7 @@ const toCustomerDto = (c: any) => ({
   updatedAt: c.updatedAt?.toISOString?.() || new Date().toISOString(),
 });
 
-r.get('/sites/:siteId/customers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/customers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const customers = await Customer.find({ siteId: req.params.siteId }).sort({ createdAt: -1 });
     res.json({ customers: customers.map(toCustomerDto) });
@@ -782,7 +782,7 @@ r.get('/sites/:siteId/customers', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.post('/sites/:siteId/customers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/customers', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     const customer = await Customer.create({ ...req.body, siteId: req.params.siteId });
     res.status(201).json({ customer: toCustomerDto(customer) });
@@ -791,7 +791,7 @@ r.post('/sites/:siteId/customers', requireAuth, async (req: Request, res: Respon
   }
 });
 
-r.patch('/customers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.patch('/customers/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!customer) {
@@ -804,7 +804,7 @@ r.patch('/customers/:id', requireAuth, async (req: Request, res: Response): Prom
   }
 });
 
-r.delete('/customers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.delete('/customers/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     await Customer.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
@@ -825,7 +825,7 @@ const toBrokerDto = (b: any) => ({
   leads: b.leads || [],
 });
 
-r.get('/sites/:siteId/monthly-report', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const month = (req.query.month as string) || todayStr().slice(0, 7);
@@ -1023,7 +1023,7 @@ r.get('/sites/:siteId/monthly-report', requireAuth, async (req: Request, res: Re
   }
 });
 
-r.get('/sites/:siteId/brokers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const brokers = await Broker.find({ siteId: req.params.siteId }).sort({ name: 1 });
     res.json({ brokers: brokers.map(toBrokerDto) });
@@ -1032,10 +1032,17 @@ r.get('/sites/:siteId/brokers', requireAuth, async (req: Request, res: Response)
   }
 });
 
-r.post('/sites/:siteId/brokers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { action, brokerId, name, phone, firmName, reraNo, commissionPct, notes, lead } = req.body;
     const { siteId } = req.params;
+
+    if (action === 'delete') {
+      if (req.user?.role !== 'owner') {
+        res.status(403).json({ error: 'Forbidden: only owner can delete brokers' });
+        return;
+      }
+    }
 
     if (action === 'create') {
       await Broker.create({ siteId, name, phone, firmName, reraNo, commissionPct, notes, leads: [] });
@@ -1066,7 +1073,7 @@ r.post('/sites/:siteId/brokers', requireAuth, async (req: Request, res: Response
 /*                         DOCUMENTS & INVOICES ROUTES                        */
 /* -------------------------------------------------------------------------- */
 
-r.get('/sites/:siteId/invoices', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/invoices', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const invoices = await Invoice.find({ siteId: req.params.siteId }).sort({ date: -1 });
     res.json({
@@ -1088,7 +1095,7 @@ r.get('/sites/:siteId/invoices', requireAuth, async (req: Request, res: Response
   }
 });
 
-r.post('/sites/:siteId/invoices', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/invoices', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const { bookingId, taxPercent = 0 } = req.body;
@@ -1118,7 +1125,7 @@ r.post('/sites/:siteId/invoices', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.get('/sites/:siteId/documents', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/sites/:siteId/documents', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const docs = await DocFile.find({ siteId: req.params.siteId }).select('-data').sort({ createdAt: -1 });
     res.json({
@@ -1137,7 +1144,7 @@ r.get('/sites/:siteId/documents', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.post('/sites/:siteId/documents', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/documents', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const { title, category, mimeType, size, base64 } = req.body;
@@ -1167,7 +1174,7 @@ r.post('/sites/:siteId/documents', requireAuth, async (req: Request, res: Respon
   }
 });
 
-r.get('/documents/:id/download', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.get('/documents/:id/download', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const doc = await DocFile.findById(req.params.id);
     if (!doc) {
@@ -1185,7 +1192,7 @@ r.get('/documents/:id/download', requireAuth, async (req: Request, res: Response
   }
 });
 
-r.delete('/documents/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+r.delete('/documents/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     await DocFile.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
