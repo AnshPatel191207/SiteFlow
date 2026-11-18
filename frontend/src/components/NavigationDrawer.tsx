@@ -189,7 +189,7 @@ export default function NavigationDrawer({ permanent = false }: { permanent?: bo
               <View style={styles.brandRow}>
                 <View style={styles.logoBadge}>
                   <Image
-                    source={require('../../assets/icon.png')}
+                    source={isDark ? require('../../assets/icon.png') : require('../../assets/icon-light.png')}
                     style={styles.logoImage}
                     resizeMode="cover"
                   />
@@ -451,7 +451,7 @@ const styles = createThemedStyles((c, isDark) => ({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    backgroundColor: '#0C172B',
+    backgroundColor: isDark ? '#0C172B' : '#FFFFFF',
     borderWidth: 1,
     borderColor: isDark ? 'rgba(56, 189, 248, 0.30)' : 'rgba(2, 132, 199, 0.20)',
     ...theme.shadow.card,

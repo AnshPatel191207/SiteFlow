@@ -76,7 +76,7 @@ export default function LoginScreen(): React.ReactElement {
               <View style={styles.logoWrap}>
                 <View style={styles.logo}>
                   <Image
-                    source={require('../../assets/icon.png')}
+                    source={isDark ? require('../../assets/icon.png') : require('../../assets/icon-light.png')}
                     style={styles.logoImage}
                     resizeMode="cover"
                   />
@@ -181,10 +181,8 @@ const styles = createThemedStyles((c, isDark) => ({
     height: 80,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: isDark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0C172B',
+    backgroundColor: isDark ? '#0C172B' : '#FFFFFF',
+    borderColor: isDark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.20)',
     ...theme.shadow.card,
   },
   logoImage: {
