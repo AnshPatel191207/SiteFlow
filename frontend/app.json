@@ -41,6 +41,12 @@
       "expo-image",
       "expo-secure-store",
       "expo-status-bar"
-  ]
-}
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "6d282e43-c644-412e-86e4-c73f9dbfe94f"
+      }
+    },
+    "owner": "anshpatel191207"
+  }
 }
