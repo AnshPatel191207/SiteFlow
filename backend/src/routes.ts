@@ -713,6 +713,12 @@ const toProgressDto = (p: any) => ({
   stage: p.stage,
   percentComplete: p.percentComplete,
   notes: p.notes,
+  mediaType: p.mediaType || null,
+  mediaUri: p.mediaData
+    ? `data:${p.mediaType === 'video' ? 'video/mp4' : 'image/jpeg'};base64,${p.mediaData.toString('base64')}`
+    : (p.mediaUri || null),
+  location: p.location || null,
+  createdAt: (p as any).createdAt?.toISOString?.() || new Date().toISOString(),
 });
 
 r.get('/sites/:siteId/progress', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
@@ -726,9 +732,26 @@ r.get('/sites/:siteId/progress', requireAuth, requireRole('owner', 'office', 'su
 
 r.post('/sites/:siteId/progress', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
+    const { stage, percentComplete, notes, date, mediaBase64, mediaType, location } = req.body;
+    let mediaData: Buffer | null = null;
+    if (mediaBase64) {
+      const cleanBase64 = mediaBase64.includes(',') ? mediaBase64.split(',')[1] : mediaBase64;
+      mediaData = Buffer.from(cleanBase64, 'base64');
+    }
     const entry = await ProgressEntry.create({
-      ...req.body,
       siteId: req.params.siteId,
+      date: date || todayStr(),
+      stage: stage || '',
+      percentComplete: Number(percentComplete) || 0,
+      notes: notes || '',
+      mediaData,
+      mediaType: mediaType || (mediaData ? 'image' : null),
+      location: location ? {
+        latitude: Number(location.latitude),
+        longitude: Number(location.longitude),
+        accuracy: location.accuracy != null ? Number(location.accuracy) : null,
+        address: location.address || null,
+      } : null,
       createdBy: new Types.ObjectId(req.user!.id),
     });
     res.status(201).json({ entry: toProgressDto(entry) });
@@ -739,7 +762,13 @@ r.post('/sites/:siteId/progress', requireAuth, requireRole('owner', 'office', 's
 
 r.patch('/sites/:siteId/progress/:id', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
-    const entry = await ProgressEntry.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const update: any = { ...req.body };
+    if (req.body.mediaBase64) {
+      const clean = req.body.mediaBase64.includes(',') ? req.body.mediaBase64.split(',')[1] : req.body.mediaBase64;
+      update.mediaData = Buffer.from(clean, 'base64');
+      delete update.mediaBase64;
+    }
+    const entry = await ProgressEntry.findByIdAndUpdate(req.params.id, update, { new: true });
     res.json({ entry: entry ? toProgressDto(entry) : null });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

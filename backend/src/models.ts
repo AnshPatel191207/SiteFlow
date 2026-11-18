@@ -72,12 +72,22 @@ const workerSchema = new Schema<IWorker>(
 export const Worker = model<IWorker>('Worker', workerSchema);
 
 /* ---------------- ProgressEntry ---------------- */
+export interface IProgressLocation {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  address?: string | null;
+}
+
 export interface IProgressEntry extends Document {
   siteId: Types.ObjectId;
   date: string;
   stage: string;
   percentComplete: number;
   notes: string;
+  mediaData?: Buffer | null;
+  mediaType?: 'image' | 'video' | null;
+  location?: IProgressLocation | null;
   createdBy: Types.ObjectId;
 }
 const progressSchema = new Schema<IProgressEntry>(
@@ -87,6 +97,14 @@ const progressSchema = new Schema<IProgressEntry>(
     stage: { type: String, default: '' },
     percentComplete: { type: Number, default: 0, min: 0, max: 100 },
     notes: { type: String, default: '' },
+    mediaData: { type: Buffer, default: null },
+    mediaType: { type: String, default: null },
+    location: {
+      latitude: { type: Number },
+      longitude: { type: Number },
+      accuracy: { type: Number },
+      address: { type: String },
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   opts,

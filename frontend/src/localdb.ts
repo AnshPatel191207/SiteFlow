@@ -1084,7 +1084,24 @@ export async function dispatch(input: {
     const [,siteId,kind] = operation;
     const id = newId();
     if (kind === 'progress') {
-      const entry = { id, siteId, createdAt, stage: String(body.stage), date: String(body.date), notes: String(body.notes || ''), percentComplete: Number(body.percentComplete) };
+      const b = body as any;
+      const b64 = typeof b.mediaBase64 === 'string' ? b.mediaBase64 : '';
+      const mediaUri: string | null = b64
+        ? `data:${b.mediaType === 'video' ? 'video/mp4' : 'image/jpeg'};base64,${b64.includes(',') ? b64.split(',')[1] : b64}`
+        : (typeof b.mediaUri === 'string' ? b.mediaUri : null);
+      const mediaType: 'image' | 'video' | null = b.mediaType === 'video' ? 'video' : (b.mediaType === 'image' || b64 ? 'image' : null);
+      const entry: ProgressEntry = {
+        id,
+        siteId,
+        createdAt,
+        stage: String(b.stage || ''),
+        date: String(b.date || ''),
+        notes: String(b.notes || ''),
+        percentComplete: Number(b.percentComplete) || 0,
+        mediaUri,
+        mediaType,
+        location: b.location || null,
+      };
       database.progress.push(entry);
       return commit({ entry });
     }
@@ -1179,6 +1196,16 @@ export async function dispatch(input: {
       const percent = Number(body.percentComplete);
       const stage = String(body.stage || '').trim();
       if (!stage || !Number.isFinite(percent) || percent < 0 || percent > 100) throw new ApiError(400, 'Invalid progress entry');
+      const b = body as any;
+      const b64 = typeof b.mediaBase64 === 'string' ? b.mediaBase64 : '';
+      if (b64) {
+        entry.mediaUri = `data:${b.mediaType === 'video' ? 'video/mp4' : 'image/jpeg'};base64,${b64.includes(',') ? b64.split(',')[1] : b64}`;
+        entry.mediaType = b.mediaType === 'video' ? 'video' : 'image';
+      } else if (b.mediaUri !== undefined) {
+        entry.mediaUri = b.mediaUri || null;
+        entry.mediaType = b.mediaType || null;
+      }
+      if (b.location !== undefined) entry.location = b.location || null;
       Object.assign(entry, { stage, percentComplete: percent, notes: String(body.notes || '') });
     }
     return commit({ ok: true });

@@ -15,6 +15,13 @@
     },
     "android": {
       "package": "com.siteflow.app",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -40,7 +47,20 @@
       "expo-asset",
       "expo-image",
       "expo-secure-store",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "SiteFlow needs access to your photos to attach construction progress images and videos.",
+          "cameraPermission": "SiteFlow needs access to your camera to capture construction progress on site."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SiteFlow needs your GPS location to verify and tag daily site progress updates."
+        }
+      ]
     ],
     "extra": {
       "eas": {

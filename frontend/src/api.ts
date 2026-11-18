@@ -144,12 +144,28 @@ export const api = {
   // progress
   getProgress: (siteId: string) =>
     request<{ entries: ProgressEntry[] }>(`/sites/${siteId}/progress`),
-  updateProgress: (siteId: string, id: string, body: Pick<ProgressEntry, 'stage' | 'notes' | 'percentComplete'>) =>
-    request(`/sites/${siteId}/progress/${id}`, { method: 'PATCH', body }),
-  deleteProgress: (siteId: string, id: string) => request(`/sites/${siteId}/progress/${id}`, { method: 'DELETE' }),
+  updateProgress: (
+    siteId: string,
+    id: string,
+    body: Partial<Pick<ProgressEntry, 'stage' | 'notes' | 'percentComplete' | 'mediaUri' | 'mediaType' | 'location'>> & { mediaBase64?: string },
+  ) => request<{ entry: ProgressEntry }>(`/sites/${siteId}/progress/${id}`, { method: 'PATCH', body }),
+  deleteProgress: (siteId: string, id: string) => request<{ ok: boolean }>(`/sites/${siteId}/progress/${id}`, { method: 'DELETE' }),
   addProgress: (
     siteId: string,
-    body: { date: string; stage: string; percentComplete: number; notes: string },
+    body: {
+      date: string;
+      stage: string;
+      percentComplete: number;
+      notes: string;
+      mediaBase64?: string;
+      mediaType?: 'image' | 'video';
+      location?: {
+        latitude: number;
+        longitude: number;
+        accuracy?: number | null;
+        address?: string | null;
+      } | null;
+    },
   ) => request<{ entry: ProgressEntry }>(`/sites/${siteId}/progress`, { method: 'POST', body }),
 
   // attendance

@@ -32,6 +32,13 @@ export interface Worker {
   active: boolean;
 }
 
+export interface ProgressLocation {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  address?: string | null;
+}
+
 export interface ProgressEntry {
   id: string;
   siteId: string;
@@ -39,6 +46,9 @@ export interface ProgressEntry {
   stage: string;
   percentComplete: number;
   notes: string;
+  mediaUri?: string | null;
+  mediaType?: 'image' | 'video' | null;
+  location?: ProgressLocation | null;
   createdAt: string;
 }
 
