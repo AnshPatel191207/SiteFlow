@@ -1,9 +1,12 @@
 import { useDesktopLayout } from './src/layout';
 import { DocumentPreview } from './src/components/DocumentPreview';
 import 'react-native-gesture-handler';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import {
   createBottomTabNavigator,
@@ -217,11 +220,17 @@ function Root(): React.ReactElement {
       );
 }
 
-      function MainApp(): React.ReactElement | null {
+function MainApp(): React.ReactElement | null {
   const [fontsLoaded] = useFonts({...Ionicons.font});
-      const {isDark} = useAppTheme();
+  const {isDark} = useAppTheme();
 
-      if (!fontsLoaded) return null;
+  useEffect(() => {
+    if (fontsLoaded) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) return null;
       return (
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider>

@@ -1348,10 +1348,10 @@ r.get('/sites/:siteId/overview', requireAuth, async (req: Request, res: Response
     res.json({
       progress: progress
         ? {
-            percentComplete: progress.percentComplete,
-            stage: progress.stage,
-            date: progress.date,
-          }
+          percentComplete: progress.percentComplete,
+          stage: progress.stage,
+          date: progress.date,
+        }
         : null,
       workers: workers.length,
       attendanceToday: {
