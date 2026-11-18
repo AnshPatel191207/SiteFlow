@@ -1,20 +1,20 @@
 {
   "expo": {
-    "name": "BuildTrack",
-    "slug": "buildtrack",
+    "name": "SiteFlow",
+    "slug": "siteflow",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anshpatel191207.buildtrack",
+      "bundleIdentifier": "com.siteflow.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.anshpatel191207.buildtrack",
+      "package": "com.siteflow.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -41,12 +41,6 @@
       "expo-image",
       "expo-secure-store",
       "expo-status-bar"
-    ],
-    "owner": "anshpatel191207",
-    "extra": {
-      "eas": {
-        "projectId": "3baaf44a-6848-4a1b-8d99-1d5a546a3c42"
-      }
-    }
-  }
+  ]
+}
 }
