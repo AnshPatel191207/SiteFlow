@@ -1,0 +1,1339 @@
+import { Router, Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import { Types } from 'mongoose';
+import { requireAuth, requireRole, signJWT } from './auth';
+import {
+  Attendance,
+  Booking,
+  Broker,
+  Customer,
+  DocFile,
+  FlatShopInventory,
+  Invoice,
+  Material,
+  Payment,
+  ProgressEntry,
+  Site,
+  StockTx,
+  User,
+  Worker,
+} from './models';
+import { AttendanceStatus, PaymentMode, StockTxType } from './types';
+import { amountInWords, round2, todayStr } from './util';
+import { seedDemo } from './seed';
+
+const r = Router();
+
+/* -------------------------------------------------------------------------- */
+/*                                AUTH ROUTES                                 */
+/* -------------------------------------------------------------------------- */
+
+r.post('/auth/register', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { name, email, password, role } = req.body;
+    if (!name || !email || !password) {
+      res.status(400).json({ error: 'Name, email, and password are required' });
+      return;
+    }
+    const existing = await User.findOne({ email: email.toLowerCase().trim() });
+    if (existing) {
+      res.status(409).json({ error: 'User with this email already exists' });
+      return;
+    }
+    const passwordHash = await bcrypt.hash(password, 10);
+    const user = await User.create({
+      name,
+      email: email.toLowerCase().trim(),
+      passwordHash,
+      role: role || 'supervisor',
+    });
+    const token = signJWT({
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    });
+    res.status(201).json({
+      token,
+      user: { id: user._id.toString(), name: user.name, email: user.email, role: user.role },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Registration failed' });
+  }
+});
+
+r.post('/auth/login', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required' });
+      return;
+    }
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    if (!user) {
+      res.status(401).json({ error: 'Invalid email or password' });
+      return;
+    }
+    const valid = await bcrypt.compare(password, user.passwordHash);
+    if (!valid) {
+      res.status(401).json({ error: 'Invalid email or password' });
+      return;
+    }
+    const token = signJWT({
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    });
+    res.json({
+      token,
+      user: { id: user._id.toString(), name: user.name, email: user.email, role: user.role },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Login failed' });
+  }
+});
+
+r.get('/auth/me', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  res.json({ user: req.user });
+});
+
+/* -------------------------------------------------------------------------- */
+/*                                 SEED DEMO                                  */
+/* -------------------------------------------------------------------------- */
+
+const handleSeed = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const result = await seedDemo();
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Seeding failed' });
+  }
+};
+
+r.post('/seed', handleSeed);
+r.post('/seed/demo', handleSeed);
+
+/* -------------------------------------------------------------------------- */
+/*                                SITES ROUTES                                */
+/* -------------------------------------------------------------------------- */
+
+r.get('/sites', requireAuth, async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const sites = await Site.find().sort({ createdAt: -1 });
+    const formatted = sites.map((s) => ({
+      id: s._id.toString(),
+      name: s.name,
+      location: s.location,
+      status: s.status,
+      totalUnits: s.totalUnits,
+      createdAt: (s as any).createdAt?.toISOString?.() || new Date().toISOString(),
+      updatedAt: (s as any).updatedAt?.toISOString?.() || new Date().toISOString(),
+    }));
+    res.json({ sites: formatted });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { name, location, status, totalUnits } = req.body;
+    if (!name) {
+      res.status(400).json({ error: 'Site name is required' });
+      return;
+    }
+    const site = await Site.create({
+      name,
+      location: location || '',
+      status: status || 'active',
+      totalUnits: totalUnits || 0,
+      createdBy: new Types.ObjectId(req.user!.id),
+    });
+    res.status(201).json({
+      site: {
+        id: site._id.toString(),
+        name: site.name,
+        location: site.location,
+        status: site.status,
+        totalUnits: site.totalUnits,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/sites/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const site = await Site.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!site) {
+      res.status(404).json({ error: 'Site not found' });
+      return;
+    }
+    res.json({
+      site: {
+        id: site._id.toString(),
+        name: site.name,
+        location: site.location,
+        status: site.status,
+        totalUnits: site.totalUnits,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/sites/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const site = await Site.findByIdAndDelete(req.params.id);
+    if (!site) {
+      res.status(404).json({ error: 'Site not found' });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         FLAT / SHOP INVENTORY ROUTES                       */
+/* -------------------------------------------------------------------------- */
+
+const toInventoryDto = (item: any) => ({
+  id: item._id.toString(),
+  siteId: item.siteId.toString(),
+  block: item.block,
+  floor: item.floor,
+  detail: item.detail,
+  unitNo: item.unitNo,
+  plotAreaSqmt: item.plotAreaSqmt,
+  builtUpAreaSqmt: item.builtUpAreaSqmt,
+  reraCarpetAreaSqmt: item.reraCarpetAreaSqmt,
+  washBalconyAreaSqmt: item.washBalconyAreaSqmt,
+  openTerraceSqmt: item.openTerraceSqmt,
+  saleDeedAmount: item.saleDeedAmount,
+  east: item.east,
+  west: item.west,
+  north: item.north,
+  south: item.south,
+  isShop: item.isShop,
+  status: item.status,
+  createdAt: item.createdAt?.toISOString?.() || new Date().toISOString(),
+  updatedAt: item.updatedAt?.toISOString?.() || new Date().toISOString(),
+});
+
+r.get('/sites/:siteId/inventory', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { block, floor, isShop, status, search } = req.query;
+    const query: any = { siteId };
+    if (block) query.block = block;
+    if (floor) query.floor = floor;
+    if (isShop !== undefined) query.isShop = isShop === 'true' || isShop === '1';
+    if (status) query.status = status;
+    if (search) {
+      const cleanSearch = String(search).trim();
+      const noHyphen = cleanSearch.replace(/[\s\-_]/g, '');
+      const regexPattern = cleanSearch.replace(/[\s\-_]/g, '[\\s\\-_]?');
+      query.$or = [
+        { unitNo: { $regex: regexPattern, $options: 'i' } },
+        { detail: { $regex: cleanSearch, $options: 'i' } },
+      ];
+    }
+    const inventory = await FlatShopInventory.find(query).sort({ unitNo: 1 });
+    res.json({ inventory: inventory.map(toInventoryDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/inventory', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const item = await FlatShopInventory.create({
+      ...req.body,
+      siteId: req.params.siteId,
+    });
+    res.status(201).json({ unit: toInventoryDto(item) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/inventory/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const item = await FlatShopInventory.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!item) {
+      res.status(404).json({ error: 'Unit not found' });
+      return;
+    }
+    res.json({ unit: toInventoryDto(item) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/inventory/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const item = await FlatShopInventory.findByIdAndDelete(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Unit not found' });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/import/inventory', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { rows } = req.body;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      res.status(400).json({ error: 'Empty or invalid rows list' });
+      return;
+    }
+
+    const errors: string[] = [];
+    const bulkOps = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const unitNo = (r.flatNo || r.unitNo || '').trim();
+      if (!unitNo) {
+        errors.push(`Row ${i + 1}: Unit number missing`);
+        continue;
+      }
+      bulkOps.push({
+        updateOne: {
+          filter: { siteId: new Types.ObjectId(siteId), unitNo },
+          update: {
+            $set: {
+              siteId: new Types.ObjectId(siteId),
+              block: (r.block || '').trim(),
+              floor: (r.floor || '').trim(),
+              detail: (r.detail || `${r.floor || ''} - ${unitNo}`).trim(),
+              unitNo,
+              plotAreaSqmt: Number(Number(r.plotAreaSqmt || 0).toFixed(2)),
+              builtUpAreaSqmt: Number(Number(r.builtUpAreaSqmt || 0).toFixed(2)),
+              reraCarpetAreaSqmt: Number(Number(r.reraCarpetAreaSqmt || 0).toFixed(2)),
+              washBalconyAreaSqmt: Number(Number(r.washBalconyAreaSqmt || 0).toFixed(2)),
+              openTerraceSqmt: Number(Number(r.openTerraceSqmt || 0).toFixed(2)),
+              saleDeedAmount: Number(r.saleDeedAmount) || 0,
+              east: r.east || '',
+              west: r.west || '',
+              north: r.north || '',
+              south: r.south || '',
+              isShop: Boolean(r.isShop),
+              status: r.status || 'available',
+            },
+          },
+          upsert: true,
+        },
+      });
+    }
+
+    if (bulkOps.length > 0) {
+      await FlatShopInventory.bulkWrite(bulkOps);
+    }
+
+    res.json({ ok: true, count: bulkOps.length, errors });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                              MATERIALS ROUTES                              */
+/* -------------------------------------------------------------------------- */
+
+const toMaterialDto = (m: any) => ({
+  id: m._id.toString(),
+  siteId: m.siteId.toString(),
+  name: m.name,
+  unit: m.unit,
+  stockQty: m.stockQty,
+  rate: m.rate,
+  reorderLevel: m.reorderLevel,
+});
+
+r.get('/sites/:siteId/materials', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const materials = await Material.find({ siteId }).sort({ name: 1 });
+    const history = await StockTx.find({ siteId }).sort({ createdAt: -1 }).limit(100);
+    res.json({
+      materials: materials.map(toMaterialDto),
+      history: history.map((h) => ({
+        id: h._id.toString(),
+        siteId: h.siteId.toString(),
+        materialId: h.materialId.toString(),
+        type: h.type,
+        qty: h.qty,
+        note: h.note,
+        createdAt: (h as any).createdAt?.toISOString?.() || new Date().toISOString(),
+      })),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/materials', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const material = await Material.create({ ...req.body, siteId: req.params.siteId });
+    res.status(201).json({ material: toMaterialDto(material) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/materials/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const material = await Material.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!material) {
+      res.status(404).json({ error: 'Material not found' });
+      return;
+    }
+    res.json({ material: toMaterialDto(material) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/materials/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    await Material.findByIdAndDelete(req.params.id);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/materials/:id/move', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { type, qty, note } = req.body;
+    const material = await Material.findById(req.params.id);
+    if (!material) {
+      res.status(404).json({ error: 'Material not found' });
+      return;
+    }
+    await StockTx.create({
+      siteId: material.siteId,
+      materialId: material._id,
+      type,
+      qty: Number(qty),
+      note: note || '',
+      createdBy: new Types.ObjectId(req.user!.id),
+    });
+    if (type === 'inward') material.stockQty += Number(qty);
+    else if (type === 'issue') material.stockQty = Math.max(0, material.stockQty - Number(qty));
+    else if (type === 'adjust') material.stockQty = Number(qty);
+    await material.save();
+    res.json({ material: toMaterialDto(material) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                        WORKERS & ATTENDANCE ROUTES                         */
+/* -------------------------------------------------------------------------- */
+
+const toWorkerDto = (w: any) => ({
+  id: w._id.toString(),
+  siteId: w.siteId.toString(),
+  name: w.name,
+  trade: w.trade,
+  phone: w.phone,
+  dailyWage: w.dailyWage,
+  active: w.active,
+});
+
+r.get('/workers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const query: any = {};
+    if (req.query.siteId) query.siteId = req.query.siteId;
+    if (req.query.activeOnly === '1') query.active = true;
+    const workers = await Worker.find(query).sort({ name: 1 });
+    res.json({ workers: workers.map(toWorkerDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/workers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const worker = await Worker.create(req.body);
+    res.status(201).json({ worker: toWorkerDto(worker) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/workers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const worker = await Worker.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!worker) {
+      res.status(404).json({ error: 'Worker not found' });
+      return;
+    }
+    res.json({ worker: toWorkerDto(worker) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/workers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    await Worker.findByIdAndDelete(req.params.id);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.get('/sites/:siteId/attendance', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const date = (req.query.date as string) || todayStr();
+    const workers = await Worker.find({ siteId, active: true }).sort({ name: 1 });
+    const records = await Attendance.find({ siteId, date });
+    const recMap = new Map(records.map((r) => [r.workerId.toString(), r.status]));
+    const sheet = workers.map((w) => ({
+      workerId: w._id.toString(),
+      workerName: w.name,
+      trade: w.trade,
+      dailyWage: w.dailyWage,
+      status: (recMap.get(w._id.toString()) || 'present') as AttendanceStatus,
+    }));
+    res.json({ date, sheet });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/attendance', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { workerId, date, status } = req.body;
+    await Attendance.findOneAndUpdate(
+      { siteId, workerId, date },
+      { status },
+      { upsert: true, new: true }
+    );
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/attendance/bulk', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { date, status } = req.body;
+    const workers = await Worker.find({ siteId, active: true });
+    const ops = workers.map((w) => ({
+      updateOne: {
+        filter: { siteId, date, workerId: w._id },
+        update: { $set: { status } },
+        upsert: true,
+      },
+    }));
+    await Attendance.bulkWrite(ops);
+    res.json({ ok: true, count: workers.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         BOOKINGS & PAYMENTS ROUTES                         */
+/* -------------------------------------------------------------------------- */
+
+const toBookingDto = (b: any, collected = 0) => ({
+  id: b._id.toString(),
+  siteId: b.siteId.toString(),
+  buyerName: b.buyerName,
+  buyerPhone: b.buyerPhone,
+  unitRef: b.unitRef,
+  amount: b.amount,
+  tokenAmount: b.tokenAmount,
+  status: b.status,
+  collected,
+  createdAt: b.createdAt?.toISOString?.() || new Date().toISOString(),
+  updatedAt: b.updatedAt?.toISOString?.() || new Date().toISOString(),
+});
+
+r.get('/sites/:siteId/bookings', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { search } = req.query;
+    const query: any = { siteId };
+    if (search) {
+      const cleanSearch = String(search).trim();
+      const regexPattern = cleanSearch.replace(/[\s\-_]/g, '[\\s\\-_]?');
+      query.$or = [
+        { buyerName: { $regex: cleanSearch, $options: 'i' } },
+        { buyerPhone: { $regex: cleanSearch, $options: 'i' } },
+        { unitRef: { $regex: regexPattern, $options: 'i' } },
+      ];
+    }
+    const bookings = await Booking.find(query).sort({ createdAt: -1 });
+    const bookingIds = bookings.map((b) => b._id);
+    const payments = await Payment.find({ bookingId: { $in: bookingIds } });
+    const collectedMap = new Map<string, number>();
+    for (const p of payments) {
+      const id = p.bookingId.toString();
+      collectedMap.set(id, (collectedMap.get(id) || 0) + p.amount);
+    }
+    res.json({
+      bookings: bookings.map((b) => toBookingDto(b, collectedMap.get(b._id.toString()) || 0)),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/bookings', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const booking = await Booking.create({
+      ...req.body,
+      siteId,
+      createdBy: new Types.ObjectId(req.user!.id),
+    });
+    // Mark inventory as booked
+    if (booking.unitRef) {
+      await FlatShopInventory.findOneAndUpdate(
+        { siteId, unitNo: booking.unitRef },
+        { status: 'booked' }
+      );
+    }
+    res.status(201).json({ booking: toBookingDto(booking, 0) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/bookings/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const booking = await Booking.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!booking) {
+      res.status(404).json({ error: 'Booking not found' });
+      return;
+    }
+    const payments = await Payment.find({ bookingId: booking._id });
+    const collected = payments.reduce((sum, p) => sum + p.amount, 0);
+    res.json({ booking: toBookingDto(booking, collected) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/bookings/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const booking = await Booking.findById(req.params.id);
+    if (booking && booking.unitRef) {
+      await FlatShopInventory.findOneAndUpdate(
+        { siteId: booking.siteId, unitNo: booking.unitRef },
+        { status: 'available' }
+      );
+    }
+    await Booking.findByIdAndDelete(req.params.id);
+    await Payment.deleteMany({ bookingId: req.params.id });
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const toPaymentDto = (p: any) => ({
+  id: p._id.toString(),
+  siteId: p.siteId.toString(),
+  bookingId: p.bookingId.toString(),
+  amount: p.amount,
+  mode: p.mode,
+  note: p.note,
+  date: p.date,
+  bankName: p.bankName,
+  bankBranch: p.bankBranch,
+  refNo: p.refNo,
+  createdAt: p.createdAt?.toISOString?.() || new Date().toISOString(),
+});
+
+r.get('/bookings/:bookingId/payments', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const payments = await Payment.find({ bookingId: req.params.bookingId }).sort({ date: -1 });
+    res.json({ payments: payments.map(toPaymentDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.get('/sites/:siteId/payments', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const payments = await Payment.find({ siteId: req.params.siteId }).sort({ date: -1 });
+    res.json({ payments: payments.map(toPaymentDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/bookings/:bookingId/payments', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const booking = await Booking.findById(req.params.bookingId);
+    if (!booking) {
+      res.status(404).json({ error: 'Booking not found' });
+      return;
+    }
+    const payment = await Payment.create({
+      ...req.body,
+      bookingId: booking._id,
+      siteId: booking.siteId,
+      createdBy: new Types.ObjectId(req.user!.id),
+    });
+    res.status(201).json({ payment: toPaymentDto(payment) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         SITE PROGRESS TRACKING                             */
+/* -------------------------------------------------------------------------- */
+
+const toProgressDto = (p: any) => ({
+  id: p._id.toString(),
+  siteId: p.siteId.toString(),
+  date: p.date,
+  stage: p.stage,
+  percentComplete: p.percentComplete,
+  notes: p.notes,
+});
+
+r.get('/sites/:siteId/progress', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const entries = await ProgressEntry.find({ siteId: req.params.siteId }).sort({ date: -1 });
+    res.json({ entries: entries.map(toProgressDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/progress', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const entry = await ProgressEntry.create({
+      ...req.body,
+      siteId: req.params.siteId,
+      createdBy: new Types.ObjectId(req.user!.id),
+    });
+    res.status(201).json({ entry: toProgressDto(entry) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/sites/:siteId/progress/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const entry = await ProgressEntry.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    res.json({ entry: entry ? toProgressDto(entry) : null });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/sites/:siteId/progress/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    await ProgressEntry.findByIdAndDelete(req.params.id);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         CUSTOMERS & BROKERS ROUTES                         */
+/* -------------------------------------------------------------------------- */
+
+const toCustomerDto = (c: any) => ({
+  id: c._id.toString(),
+  siteId: c.siteId.toString(),
+  name: c.name,
+  phone: c.phone,
+  email: c.email,
+  address: c.address,
+  notes: c.notes,
+  interest: c.interest,
+  status: c.status,
+  createdAt: c.createdAt?.toISOString?.() || new Date().toISOString(),
+  updatedAt: c.updatedAt?.toISOString?.() || new Date().toISOString(),
+});
+
+r.get('/sites/:siteId/customers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const customers = await Customer.find({ siteId: req.params.siteId }).sort({ createdAt: -1 });
+    res.json({ customers: customers.map(toCustomerDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/customers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const customer = await Customer.create({ ...req.body, siteId: req.params.siteId });
+    res.status(201).json({ customer: toCustomerDto(customer) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.patch('/customers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!customer) {
+      res.status(404).json({ error: 'Customer not found' });
+      return;
+    }
+    res.json({ customer: toCustomerDto(customer) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/customers/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    await Customer.findByIdAndDelete(req.params.id);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const toBrokerDto = (b: any) => ({
+  id: b._id.toString(),
+  siteId: b.siteId.toString(),
+  name: b.name,
+  phone: b.phone,
+  firmName: b.firmName,
+  reraNo: b.reraNo,
+  commissionPct: b.commissionPct,
+  notes: b.notes,
+  leads: b.leads || [],
+});
+
+r.get('/sites/:siteId/monthly-report', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const month = (req.query.month as string) || todayStr().slice(0, 7);
+
+    const site = await Site.findById(siteId);
+    if (!site) {
+      res.status(404).json({ error: 'Site not found' });
+      return;
+    }
+
+    const [
+      bookings,
+      payments,
+      invoices,
+      customers,
+      brokers,
+      progress,
+      attendance,
+      stockTxs,
+      docs,
+      inventory,
+      materials,
+      workers,
+    ] = await Promise.all([
+      Booking.find({ siteId }),
+      Payment.find({ siteId }),
+      Invoice.find({ siteId }),
+      Customer.find({ siteId }),
+      Broker.find({ siteId }),
+      ProgressEntry.find({ siteId }),
+      Attendance.find({ siteId }),
+      StockTx.find({ siteId }).populate('materialId'),
+      DocFile.find({ siteId }),
+      FlatShopInventory.find({ siteId }),
+      Material.find({ siteId }),
+      Worker.find({ siteId }),
+    ]);
+
+    const reportDate = (v: any) => {
+      if (!v) return '';
+      const s = typeof v === 'string' ? v : v.toISOString ? v.toISOString() : String(v);
+      if (s.length <= 10) return s;
+      const d = new Date(s);
+      return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+      ].join('-');
+    };
+
+    const within = (dateStr: any) => reportDate(dateStr).slice(0, 7) === month;
+
+    const mBookings = bookings.filter((b) => within((b as any).createdAt));
+    const mPayments = payments.filter((p) => within(p.date));
+    const mInvoices = invoices.filter((i) => within(i.date));
+    const mCustomers = customers.filter((c) => within((c as any).createdAt));
+    const mProgress = progress.filter((p) => within(p.date));
+    const mAttendance = attendance.filter((a) => within(a.date));
+    const mStockTxs = stockTxs.filter((t) => within((t as any).createdAt));
+    const mDocs = docs.filter((d) => within((d as any).createdAt));
+
+    const totalBookingsValue = mBookings
+      .filter((b) => b.status !== 'cancelled')
+      .reduce((s, b) => s + b.amount, 0);
+    const totalCollections = mPayments.reduce((s, p) => s + p.amount, 0);
+
+    const bookingNameMap = new Map<string, string>();
+    for (const b of bookings) {
+      bookingNameMap.set(b._id.toString(), b.buyerName);
+    }
+    const workerNameMap = new Map<string, string>();
+    for (const w of workers) {
+      workerNameMap.set(w._id.toString(), w.name);
+    }
+
+    const fmtCurrency = (n: number) =>
+      `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+
+    const sections: Array<{ title: string; columns: string[]; rows: string[][] }> = [];
+    const addSection = (title: string, columns: string[], rows: string[][]) =>
+      sections.push({ title, columns, rows });
+
+    addSection(
+      'Bookings',
+      ['Date', 'Buyer', 'Unit', 'Status', 'Value'],
+      mBookings.map((b) => [
+        reportDate((b as any).createdAt),
+        b.buyerName,
+        b.unitRef,
+        b.status,
+        fmtCurrency(b.amount),
+      ])
+    );
+
+    addSection(
+      'Payment history',
+      ['Date', 'Buyer', 'Method', 'Status', 'Amount'],
+      mPayments.map((p) => [
+        p.date,
+        bookingNameMap.get(p.bookingId.toString()) || '—',
+        p.mode,
+        'Received',
+        fmtCurrency(p.amount),
+      ])
+    );
+
+    addSection(
+      'Invoices',
+      ['Date', 'Number', 'Buyer', 'Total'],
+      mInvoices.map((i) => [
+        i.date,
+        i.number,
+        bookingNameMap.get(i.bookingId.toString()) || '—',
+        fmtCurrency(i.total),
+      ])
+    );
+
+    addSection(
+      'New customers',
+      ['Date', 'Customer', 'Phone', 'Interest'],
+      mCustomers.map((c) => [
+        reportDate((c as any).createdAt),
+        c.name,
+        c.phone || '—',
+        c.interest || '—',
+      ])
+    );
+
+    addSection(
+      'Progress history',
+      ['Date', 'Stage', 'Complete', 'Notes'],
+      mProgress.map((p) => [p.date, p.stage, `${p.percentComplete}%`, p.notes])
+    );
+
+    addSection(
+      'Attendance',
+      ['Date', 'Worker', 'Status'],
+      mAttendance.map((a) => [
+        a.date,
+        workerNameMap.get(a.workerId.toString()) || '—',
+        a.status,
+      ])
+    );
+
+    addSection(
+      'Stock movements',
+      ['Date', 'Material', 'Movement', 'Quantity'],
+      mStockTxs.map((t: any) => [
+        reportDate(t.createdAt),
+        t.materialId?.name || 'Removed material',
+        t.type,
+        String(t.qty),
+      ])
+    );
+
+    addSection(
+      'Uploaded files',
+      ['Date', 'File', 'Category'],
+      mDocs.map((d: any) => [reportDate(d.createdAt), d.title, d.category])
+    );
+
+    addSection(
+      'Inventory · current snapshot',
+      ['Status', 'Units'],
+      ['available', 'booked', 'registered', 'blocked'].map((status) => [
+        status,
+        String(inventory.filter((u) => u.status === status).length),
+      ])
+    );
+
+    addSection(
+      'Materials · current snapshot',
+      ['Material', 'On hand', 'Unit'],
+      materials.map((m) => [m.name, String(m.stockQty), m.unit])
+    );
+
+    addSection(
+      'Workforce · current snapshot',
+      ['Worker', 'Trade', 'Status'],
+      workers.map((w) => [w.name, w.trade, w.active ? 'Active' : 'Inactive'])
+    );
+
+    res.json({
+      site: site.name,
+      month,
+      metrics: [
+        ['Bookings', String(mBookings.length)],
+        ['Booked value', fmtCurrency(totalBookingsValue)],
+        ['Collections', fmtCurrency(totalCollections)],
+      ],
+      sections,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.get('/sites/:siteId/brokers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const brokers = await Broker.find({ siteId: req.params.siteId }).sort({ name: 1 });
+    res.json({ brokers: brokers.map(toBrokerDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/brokers', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { action, brokerId, name, phone, firmName, reraNo, commissionPct, notes, lead } = req.body;
+    const { siteId } = req.params;
+
+    if (action === 'create') {
+      await Broker.create({ siteId, name, phone, firmName, reraNo, commissionPct, notes, leads: [] });
+    } else if (action === 'update' && brokerId) {
+      await Broker.findByIdAndUpdate(brokerId, { name, phone, firmName, reraNo, commissionPct, notes });
+    } else if (action === 'delete' && brokerId) {
+      await Broker.findByIdAndDelete(brokerId);
+    } else if (action === 'addLead' && brokerId && lead) {
+      await Broker.findByIdAndUpdate(brokerId, { $push: { leads: { ...lead, id: new Types.ObjectId().toString() } } });
+    } else if (action === 'updateLead' && brokerId && lead) {
+      const broker = await Broker.findById(brokerId);
+      if (broker) {
+        broker.leads = (broker.leads || []).map((l: any) => (l.id === lead.id ? { ...l, ...lead } : l));
+        await broker.save();
+      }
+    } else if (action === 'deleteLead' && brokerId && lead?.id) {
+      await Broker.findByIdAndUpdate(brokerId, { $pull: { leads: { id: lead.id } } });
+    }
+
+    const brokers = await Broker.find({ siteId }).sort({ name: 1 });
+    res.json({ brokers: brokers.map(toBrokerDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                         DOCUMENTS & INVOICES ROUTES                        */
+/* -------------------------------------------------------------------------- */
+
+r.get('/sites/:siteId/invoices', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const invoices = await Invoice.find({ siteId: req.params.siteId }).sort({ date: -1 });
+    res.json({
+      invoices: invoices.map((inv) => ({
+        id: inv._id.toString(),
+        siteId: inv.siteId.toString(),
+        bookingId: inv.bookingId.toString(),
+        number: inv.number,
+        date: inv.date,
+        lineItems: inv.lineItems,
+        taxPercent: inv.taxPercent,
+        subtotal: inv.subtotal,
+        total: inv.total,
+        amountInWords: inv.amountInWords,
+      })),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/invoices', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { bookingId, taxPercent = 0 } = req.body;
+    const booking = await Booking.findById(bookingId);
+    if (!booking) {
+      res.status(404).json({ error: 'Booking not found' });
+      return;
+    }
+    const subtotal = round2(booking.amount);
+    const total = round2(subtotal + (subtotal * taxPercent) / 100);
+    const invoice = await Invoice.create({
+      siteId,
+      bookingId,
+      number: `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
+      date: todayStr(),
+      lineItems: [
+        { description: `Sale consideration for Unit ${booking.unitRef}`, qty: 1, rate: subtotal, amount: subtotal },
+      ],
+      taxPercent,
+      subtotal,
+      total,
+      amountInWords: amountInWords(total),
+    });
+    res.status(201).json({ invoice });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.get('/sites/:siteId/documents', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const docs = await DocFile.find({ siteId: req.params.siteId }).select('-data').sort({ createdAt: -1 });
+    res.json({
+      documents: docs.map((d) => ({
+        id: d._id.toString(),
+        siteId: d.siteId.toString(),
+        title: d.title,
+        category: d.category,
+        mimeType: d.mimeType,
+        size: d.size,
+        createdAt: (d as any).createdAt?.toISOString?.() || new Date().toISOString(),
+      })),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/documents', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const { title, category, mimeType, size, base64 } = req.body;
+    const buf = Buffer.from(base64 || '', 'base64');
+    const doc = await DocFile.create({
+      siteId,
+      title,
+      category: category || 'general',
+      mimeType: mimeType || 'application/octet-stream',
+      size: size || buf.length,
+      data: buf,
+      uploadedBy: new Types.ObjectId(req.user!.id),
+    });
+    res.status(201).json({
+      document: {
+        id: doc._id.toString(),
+        siteId: doc.siteId.toString(),
+        title: doc.title,
+        category: doc.category,
+        mimeType: doc.mimeType,
+        size: doc.size,
+        createdAt: (doc as any).createdAt?.toISOString?.() || new Date().toISOString(),
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.get('/documents/:id/download', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const doc = await DocFile.findById(req.params.id);
+    if (!doc) {
+      res.status(404).json({ error: 'Document not found' });
+      return;
+    }
+    res.json({
+      title: doc.title,
+      mimeType: doc.mimeType,
+      size: doc.size,
+      base64: doc.data.toString('base64'),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/documents/:id', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    await DocFile.findByIdAndDelete(req.params.id);
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/*                               OVERVIEW / KPIS                              */
+/* -------------------------------------------------------------------------- */
+
+r.get('/overview', requireAuth, async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const totalSites = await Site.countDocuments();
+    const activeSites = await Site.countDocuments({ status: 'active' });
+    const totalWorkers = await Worker.countDocuments({ active: true });
+    const totalUnits = await FlatShopInventory.countDocuments();
+    const bookedUnits = await FlatShopInventory.countDocuments({ status: { $in: ['booked', 'registered'] } });
+    const payments = await Payment.find();
+    const totalRevenue = payments.reduce((acc, p) => acc + p.amount, 0);
+
+    res.json({
+      kpis: {
+        totalSites,
+        activeSites,
+        totalWorkers,
+        totalUnits,
+        bookedUnits,
+        occupancyRate: totalUnits > 0 ? round2((bookedUnits / totalUnits) * 100) : 0,
+        totalRevenue,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.get('/sites/:siteId/overview', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { siteId } = req.params;
+    const today = todayStr();
+    const site = await Site.findById(siteId);
+    if (!site) {
+      res.status(404).json({ error: 'Site not found' });
+      return;
+    }
+
+    const [
+      workers,
+      attendanceToday,
+      progress,
+      stockTxList,
+      bookings,
+      payments,
+      materials,
+    ] = await Promise.all([
+      Worker.find({ siteId, active: true }),
+      Attendance.find({ siteId, date: today }),
+      ProgressEntry.findOne({ siteId }).sort({ date: -1 }),
+      StockTx.find({ siteId }).sort({ createdAt: -1 }).limit(8).populate('materialId'),
+      Booking.find({ siteId }).sort({ createdAt: -1 }),
+      Payment.find({ siteId }).sort({ createdAt: -1 }),
+      Material.find({ siteId }),
+    ]);
+
+    const totalCollected = round2(payments.reduce((sum, p) => sum + p.amount, 0));
+    const totalBookingsValue = round2(bookings.reduce((sum, b) => sum + b.amount, 0));
+
+    const movements = stockTxList.map((tx: any) => ({
+      id: tx._id.toString(),
+      siteId: tx.siteId.toString(),
+      materialId: tx.materialId?._id?.toString() || tx.materialId?.toString(),
+      materialName: tx.materialId?.name || '',
+      unit: tx.materialId?.unit || '',
+      type: tx.type,
+      qty: tx.qty,
+      note: tx.note,
+      createdAt: tx.createdAt?.toISOString?.() || new Date().toISOString(),
+    }));
+
+    const recentBookings = bookings.slice(0, 5).map((b) => ({
+      id: b._id.toString(),
+      siteId: b.siteId.toString(),
+      buyerName: b.buyerName,
+      buyerPhone: b.buyerPhone,
+      unitRef: b.unitRef,
+      amount: b.amount,
+      tokenAmount: b.tokenAmount,
+      status: b.status,
+      collected: payments
+        .filter((p) => p.bookingId.toString() === b._id.toString())
+        .reduce((s, p) => s + p.amount, 0),
+      createdAt: (b as any).createdAt?.toISOString?.() || new Date().toISOString(),
+      updatedAt: (b as any).updatedAt?.toISOString?.() || new Date().toISOString(),
+    }));
+
+    const recentPayments = payments.slice(0, 5).map((p) => ({
+      id: p._id.toString(),
+      siteId: p.siteId.toString(),
+      bookingId: p.bookingId.toString(),
+      amount: p.amount,
+      mode: p.mode,
+      note: p.note,
+      date: p.date,
+      bankName: p.bankName,
+      bankBranch: p.bankBranch,
+      refNo: p.refNo,
+      createdAt: (p as any).createdAt?.toISOString?.() || new Date().toISOString(),
+    }));
+
+    const lowStock = materials
+      .filter((m) => m.stockQty <= m.reorderLevel)
+      .map((m) => ({
+        id: m._id.toString(),
+        siteId: m.siteId.toString(),
+        name: m.name,
+        unit: m.unit,
+        stockQty: m.stockQty,
+        rate: m.rate,
+        reorderLevel: m.reorderLevel,
+      }));
+
+    res.json({
+      progress: progress
+        ? {
+            percentComplete: progress.percentComplete,
+            stage: progress.stage,
+            date: progress.date,
+          }
+        : null,
+      workers: workers.length,
+      attendanceToday: {
+        present: attendanceToday.filter((a) => a.status === 'present').length,
+        half: attendanceToday.filter((a) => a.status === 'half_day').length,
+        marked: attendanceToday.length,
+      },
+      movements,
+      bookings: { count: bookings.length, value: totalBookingsValue },
+      collected: totalCollected,
+      outstanding: round2(Math.max(0, totalBookingsValue - totalCollected)),
+      recentBookings,
+      recentPayments,
+      lowStock,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+export default r;

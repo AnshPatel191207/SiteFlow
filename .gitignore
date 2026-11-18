@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Environment files with private secrets / DB credentials
+.env
+*.env
+.env*.local
+!.env.example
+
+# Expo & Metro
+.expo/
+*/.expo/
+dist/
+*/dist/
+web-build/
+*/web-build/
+expo-env.d.ts
+.metro-health-check*
+
+# Vercel
+.vercel/
+*/.vercel/
+
+# Native & Keystores
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.keystore
+*.mobileprovision
+/ios/
+/android/
+
+# Debug logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.pem
+.vscode/
+.idea/
+.claude/
+
+# TypeScript
+*.tsbuildinfo

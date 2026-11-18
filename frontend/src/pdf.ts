@@ -1,0 +1,335 @@
+import { api } from './api';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Booking, Invoice, Site } from './types';
+import { amountInWords, fmtDate, fmtMoney, todayStr } from './format';
+
+export const COMPANY = {
+  name: 'SiteFlow Constructions Pvt. Ltd.',
+  address: '4th Floor, Meridian Towers, MG Road, Bengaluru 560001',
+  gstin: '29ABCDE1234F1Z5',
+  phone: '+91 80 4123 5678',
+  email: 'accounts@siteflow.app',
+};
+
+const baseStyle = `
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+    body { color: #0F172A; margin: 0; padding: 32px; font-size: 13px; line-height: 1.55; }
+    .brand { font-size: 22px; font-weight: 800; color: #0284C7; }
+    .muted { color: #64748B; }
+    .right { text-align: right; }
+    .row { display: flex; justify-content: space-between; align-items: flex-start; }
+    .divider { height: 2px; background: #0284C7; margin: 18px 0; border-radius: 2px; }
+    .hairline { height: 1px; background: #E2E8F0; margin: 14px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th { background: #EAF4FF; text-align: left; padding: 10px; font-size: 12px; color: #0F172A; }
+    td { padding: 10px; border-bottom: 1px solid #E2E8F0; font-size: 12px; }
+    .totrow td { border: none; padding: 4px 10px; }
+    .grand { font-size: 16px; font-weight: 800; color: #0284C7; }
+    .box { border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; }
+    h1.title { font-size: 20px; font-weight: 800; margin: 0 0 4px; letter-spacing: 0.5px; }
+    .sign { margin-top: 60px; display: flex; justify-content: space-between; }
+    .sign div { width: 45%; border-top: 1px solid #94A3B8; padding-top: 6px; font-size: 12px; }
+    .clause { margin: 10px 0; }
+    .fill { font-weight: 700; color: #0F172A; border-bottom: 1px dotted #94A3B8; }
+    .pill { display: inline-block; background: #EAF4FF; color: #0284C7; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+  </style>
+`;
+
+function header(): string {
+  return `
+    <div class="row">
+      <div>
+        <div class="brand">${COMPANY.name}</div>
+        <div class="muted">${COMPANY.address}</div>
+        <div class="muted">GSTIN: ${COMPANY.gstin} • ${COMPANY.phone}</div>
+      </div>
+    </div>`;
+}
+
+export async function previewHtml(
+  html: string,
+  fileName?: string,
+  options?: { width?: number; height?: number },
+): Promise<void> {
+  showDocumentPreview({ html, title: fileName || 'Document', share: async () => {
+    await shareNativePdf(html, fileName, options);
+  } });
+}
+
+async function shareNativePdf(html: string, fileName?: string, options?: { width?: number; height?: number }) {
+  const { uri, base64 } = await Print.printToFileAsync({
+    html,
+    base64: true,
+    ...(options?.width ? { width: options.width } : {}),
+    ...(options?.height ? { height: options.height } : {}),
+  });
+  let shareUri = uri;
+
+  if (base64 && FileSystem.cacheDirectory) {
+    try {
+      const cleanName = (fileName || `document_${Date.now()}`).replace(/[^a-zA-Z0-9.\-_]/g, '_');
+      const fullName = cleanName.toLowerCase().endsWith('.pdf') ? cleanName : `${cleanName}.pdf`;
+      const targetUri = `${FileSystem.cacheDirectory}${fullName}`;
+      await FileSystem.writeAsStringAsync(targetUri, base64, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      shareUri = targetUri;
+    } catch (err) {
+      console.warn('Failed to cache PDF file, falling back to original uri:', err);
+    }
+  }
+
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(shareUri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+  } else {
+    await Print.printAsync({ uri: shareUri });
+  }
+}
+
+import { receiptArtwork } from './receiptArtwork';
+import { showDocumentPreview } from './documentPreview';
+import { validateMobile } from './phone';
+
+export interface ReceiptData {
+  date?: string;
+  receiptNo?: string;
+  buyerName?: string;
+  unitRef?: string;
+  amount?: number;
+  amountWords?: string;
+  paymentMode?: string;
+  bankName?: string;
+  bankBranch?: string;
+  txDate?: string;
+}
+
+export function generateReceiptHtml(data: ReceiptData): string {
+  const {
+    date = fmtDate(todayStr()),
+    receiptNo = 'SAN-REC-001',
+    buyerName = '',
+    amount = 0,
+    amountWords = '',
+    paymentMode = '',
+    bankName = '',
+    bankBranch = '',
+    txDate = fmtDate(todayStr()),
+  } = data || {};
+
+  const numAmt = Number(amount) || 0;
+  const formattedAmount = numAmt > 0 ? numAmt.toLocaleString('en-IN') : '';
+  const finalWords = amountWords || (numAmt > 0 ? amountInWords(numAmt) : '');
+
+  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Positions are in the original letterhead's 1200 × 777 coordinate space.
+  const field = (x: number, baseline: number, width: number, value: string) =>
+    `<div class="field" style="left:${x}px;top:${baseline - 23}px;width:${width}px;font-size:${Math.min(18, width / Math.max(value.length, 1) * 1.65)}px">${escape(value)}</div>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${escape(receiptNo)}</title>
+    <style>@page{size:8.5in 5.5in;margin:0}*{box-sizing:border-box}html,body{margin:0}
+    body{font:18px Arial,sans-serif;color:#211e20}.sheet{width:8.5in;height:5.5in;overflow:hidden}
+    .paper{position:relative;width:1200px;height:776.47px;transform:scale(.68);transform-origin:0 0}
+    img{position:absolute;width:100%;height:100%}.field{position:absolute;line-height:23px;white-space:nowrap}
+    .names{position:absolute;left:201px;top:318px;width:898px;line-height:47px;overflow-wrap:anywhere}
+    .names:before{content:'';float:left;width:333px;height:46px}
+    .branch{position:absolute;left:200px;top:557px;font-size:17px}
+    </style></head><body><div class="sheet"><div class="paper"><img alt="" src="${receiptArtwork}">
+    ${field(261,306,168,date)}${field(898,306,200,receiptNo)}
+    <div class="names" style="font-size:${Math.min(18, 1750 / Math.max(1,buyerName.length))}px">${escape(buyerName)}</div>
+    ${field(381,448,716,finalWords)}${field(530,500,567,paymentMode)}
+    ${field(315,547,598,bankName)}${field(978,547,120,txDate)}
+    <span class="branch">Bank branch :</span>${field(315,577,494,bankBranch)}
+    ${field(263,644,264,formattedAmount ? formattedAmount + '/-' : '')}
+    </div></div></body></html>`;
+
+}
+
+export async function previewReceiptPdf(data: ReceiptData): Promise<void> {
+  const html = generateReceiptHtml(data);
+  const safeNumber = (data.receiptNo || 'receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
+  await previewHtml(html, `Receipt_${safeNumber}`, { width: 612, height: 396 });
+}
+
+export function receiptNumber(unit: string | undefined, serial: number) {
+  return `SAN-REC-${unit?.replace(/[^a-zA-Z0-9]/g, '') || 'PAY'}-${serial}`;
+}
+
+export async function previewPaymentReceiptPdf(
+  payment: Payment,
+  booking: Booking,
+  site?: Site,
+  customOverrides?: Partial<ReceiptData>,
+): Promise<void> {
+  const numAmt = Number(payment.amount) || 0;
+  const recNo = receiptNumber(booking.unitRef, payment.receiptSerial || 1);
+
+  const modeDisplay = payment.mode
+    ? `${payment.mode.toUpperCase()}${payment.refNo ? ' / Ref: ' + payment.refNo : (payment.note ? ' - ' + payment.note : '')}`
+    : 'Cheque / Draft / RTGS / IMPS';
+
+  const receiptData: ReceiptData = {
+    date: fmtDate(payment.date || todayStr()),
+    receiptNo: recNo,
+    buyerName: booking.buyerName,
+    amount: numAmt,
+    amountWords: amountInWords(numAmt),
+    paymentMode: modeDisplay,
+    bankName: payment.bankName || (payment.note?.includes('Bank') ? payment.note : ''),
+    bankBranch: payment.bankBranch || '',
+    txDate: fmtDate(payment.date || todayStr()),
+    ...customOverrides,
+  };
+  const html = generateReceiptHtml(receiptData);
+  const safeNumber = (receiptData.receiptNo || 'receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
+  await previewHtml(html, `Receipt_${safeNumber}`, { width: 612, height: 396 });
+}
+
+export async function previewInvoicePdf(
+  invoice: Invoice,
+  booking: Booking,
+  site?: Site,
+  payment?: Payment,
+  customOverrides?: Partial<ReceiptData>,
+): Promise<void> {
+  const numAmt = payment?.amount || invoice.total || booking.amount || 0;
+  const receiptData: ReceiptData = {
+    date: fmtDate(invoice.date || todayStr()),
+    receiptNo: invoice.number || `SAN-REC-${booking.unitRef || Date.now()}`,
+    buyerName: booking.buyerName,
+    amount: numAmt,
+    amountWords: invoice.amountInWords || amountInWords(numAmt),
+    paymentMode: payment?.mode
+      ? `${payment.mode.toUpperCase()}${payment.refNo ? ' / Ref: ' + payment.refNo : (payment.note ? ' - ' + payment.note : '')}`
+      : 'Cheque / Draft / RTGS / IMPS',
+    bankName: payment?.bankName || (payment?.note?.includes('Bank') ? payment.note : 'State Bank of India / HDFC Bank'),
+    bankBranch: payment?.bankBranch || '',
+    txDate: fmtDate(payment?.date || invoice.date || todayStr()),
+    ...customOverrides,
+  };
+  const html = generateReceiptHtml(receiptData);
+  const safeNumber = (receiptData.receiptNo || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_');
+  await previewHtml(html, `Receipt_${safeNumber}`, { width: 612, height: 396 });
+}
+
+import {
+  buildDocContext,
+  generateBanakhatHtml,
+  generateSaleDeedHtml,
+  DocContextData,
+} from './gujaratiLegalDocs';
+import { FlatShopInventory, Payment } from './types';
+
+export async function previewAgreementPdf(
+  booking: Booking,
+  site?: Site,
+  unitOverride?: FlatShopInventory,
+  customPayments?: Payment[],
+  customOverrides?: {
+    buyerPan?: string;
+    buyerAge?: string;
+    buyerOccupation?: string;
+    buyerAddress?: string;
+  },
+): Promise<void> {
+  validateMobile(booking.buyerPhone);
+  const payments = customPayments ?? (booking.id.startsWith('temp-') ? [] : (await api.getPayments(booking.id)).payments);
+  const ctx = buildDocContext(booking, site, unitOverride, payments, customOverrides);
+  const html = generateBanakhatHtml(ctx);
+  const safeBuyer = (ctx.buyerName || 'buyer').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
+  const safeUnit = (ctx.unitNo || 'unit').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
+  await previewHtml(html, `Banakhat_${safeUnit}_${safeBuyer}`, { width: 612, height: 1008 });
+}
+
+export async function previewDeedPdf(
+  booking: Booking,
+  site?: Site,
+  unitOverride?: FlatShopInventory,
+  customPayments?: Payment[],
+  customOverrides?: {
+    buyerPan?: string;
+    buyerAge?: string;
+    buyerOccupation?: string;
+    buyerAddress?: string;
+  },
+): Promise<void> {
+  validateMobile(booking.buyerPhone);
+  const payments = customPayments ?? (booking.id.startsWith('temp-') ? [] : (await api.getPayments(booking.id)).payments);
+  const ctx = buildDocContext(booking, site, unitOverride, payments, customOverrides);
+  const html = generateSaleDeedHtml(ctx);
+  const safeBuyer = (ctx.buyerName || 'buyer').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
+  const safeUnit = (ctx.unitNo || 'unit').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
+  await previewHtml(html, `Sale_Deed_${safeUnit}_${safeBuyer}`, { width: 612, height: 1008 });
+}
+
+async function resolveUnitBooking(fallback: Booking, buyerName?: string, buyerPhone?: string) {
+  const { bookings } = await api.getBookings(fallback.siteId);
+  const matches = bookings.filter(b => b.status !== 'cancelled' && b.unitRef.trim().toLowerCase() === fallback.unitRef.trim().toLowerCase());
+  const candidates = matches.length > 1 && buyerName
+    ? matches.filter(b => b.buyerName.trim().toLowerCase() === buyerName.trim().toLowerCase()) : matches;
+  if (matches.length && candidates.length !== 1) throw new Error('Select the intended booking in Sales to preview its payment history.');
+  const booking = candidates[0] || fallback;
+  return { ...booking, buyerName: buyerName || booking.buyerName, buyerPhone: buyerPhone || booking.buyerPhone };
+}
+
+export async function previewUnitAgreementPdf(
+  unit: FlatShopInventory,
+  site?: Site,
+  customOverrides?: {
+    buyerName?: string;
+    buyerPhone?: string;
+    buyerPan?: string;
+    buyerAge?: string;
+    buyerOccupation?: string;
+    buyerAddress?: string;
+    amount?: number;
+    tokenAmount?: number;
+  },
+): Promise<void> {
+  const dummyBooking: Booking = {
+    id: `temp-${unit.id}`,
+    siteId: unit.siteId || site?.id || 'site-santora',
+    buyerName: customOverrides?.buyerName || '....................................',
+    buyerPhone: customOverrides?.buyerPhone || '',
+    unitRef: unit.unitNo,
+    amount: customOverrides?.amount ?? unit.saleDeedAmount ?? 0,
+    tokenAmount: customOverrides?.tokenAmount ?? 0,
+    status: 'booked',
+    createdBy: '',
+    collected: 0,
+    createdAt: new Date().toISOString(),
+  };
+  await previewAgreementPdf(await resolveUnitBooking(dummyBooking, customOverrides?.buyerName, customOverrides?.buyerPhone), site, unit, undefined, customOverrides);
+}
+
+export async function previewUnitDeedPdf(
+  unit: FlatShopInventory,
+  site?: Site,
+  customOverrides?: {
+    buyerName?: string;
+    buyerPhone?: string;
+    buyerPan?: string;
+    buyerAge?: string;
+    buyerOccupation?: string;
+    buyerAddress?: string;
+    amount?: number;
+    tokenAmount?: number;
+  },
+): Promise<void> {
+  const dummyBooking: Booking = {
+    id: `temp-${unit.id}`,
+    siteId: unit.siteId || site?.id || 'site-santora',
+    buyerName: customOverrides?.buyerName || '....................................',
+    buyerPhone: customOverrides?.buyerPhone || '',
+    unitRef: unit.unitNo,
+    amount: customOverrides?.amount ?? unit.saleDeedAmount ?? 0,
+    tokenAmount: customOverrides?.tokenAmount ?? 0,
+    status: 'booked',
+    createdBy: '',
+    collected: 0,
+    createdAt: new Date().toISOString(),
+  };
+  await previewDeedPdf(await resolveUnitBooking(dummyBooking, customOverrides?.buyerName, customOverrides?.buyerPhone), site, unit, undefined, customOverrides);
+}
+
