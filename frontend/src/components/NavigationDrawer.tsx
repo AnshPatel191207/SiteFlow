@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Dimensions,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -187,13 +188,11 @@ export default function NavigationDrawer({ permanent = false }: { permanent?: bo
             <View style={styles.drawerHeader}>
               <View style={styles.brandRow}>
                 <View style={styles.logoBadge}>
-                  <LinearGradient
-                    colors={['#0284C7', '#0369A1']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
+                  <Image
+                    source={require('../../assets/icon.png')}
+                    style={styles.logoImage}
+                    resizeMode="cover"
                   />
-                  <Ionicons name="business" size={20} color="#FFFFFF" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.brandTitle}>SiteFlow</Text>
@@ -448,11 +447,18 @@ const styles = createThemedStyles((c, isDark) => ({
   logoBadge: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    backgroundColor: '#0C172B',
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(56, 189, 248, 0.30)' : 'rgba(2, 132, 199, 0.20)',
     ...theme.shadow.card,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   brandTitle: {
     fontSize: 18,

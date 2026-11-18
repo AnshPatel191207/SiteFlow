@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -74,13 +75,11 @@ export default function LoginScreen(): React.ReactElement {
               {/* Construction Brand Identity */}
               <View style={styles.logoWrap}>
                 <View style={styles.logo}>
-                  <LinearGradient
-                    colors={['#0284C7', '#0369A1']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
+                  <Image
+                    source={require('../../assets/icon.png')}
+                    style={styles.logoImage}
+                    resizeMode="cover"
                   />
-                  <Ionicons name="business" size={34} color="#fff" />
                 </View>
                 <View style={styles.badgePill}>
                   <Ionicons name="construct-outline" size={11} color={c.accent} />
@@ -178,14 +177,19 @@ const styles = createThemedStyles((c, isDark) => ({
   logoWrap: { alignItems: 'center', marginBottom: 20 },
   logo: {
     overflow: 'hidden',
-    width: 76,
-    height: 76,
-    borderRadius: 24,
+    width: 80,
+    height: 80,
+    borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: isDark ? 'rgba(56, 189, 248, 0.30)' : 'rgba(255, 255, 255, 0.85)',
+    borderColor: isDark ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#0C172B',
     ...theme.shadow.card,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   badgePill: {
     flexDirection: 'row',
