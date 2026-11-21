@@ -45,6 +45,29 @@ export function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+export function todayDDMMYYYY(): string {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+}
+
+export function toDDMMYYYY(dateStr?: string | Date): string {
+  if (!dateStr) return '';
+  if (typeof dateStr === 'string' && /^\d{2}-\d{2}-\d{4}$/.test(dateStr)) return dateStr;
+  const d = typeof dateStr === 'string' ? new Date(dateStr.length === 10 ? dateStr + 'T00:00:00' : dateStr) : dateStr;
+  if (isNaN(d.getTime())) return String(dateStr);
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+}
+
+export function toYYYYMMDD(dateStr?: string): string {
+  if (!dateStr) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const parts = dateStr.split(/[-/]/);
+  if (parts.length === 3 && parts[0].length <= 2 && parts[2].length === 4) {
+    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+  }
+  return dateStr;
+}
+
 export function daysAgoStr(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);

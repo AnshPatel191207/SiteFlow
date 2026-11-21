@@ -160,6 +160,8 @@ export const Material = model<IMaterial>('Material', materialSchema);
 export interface IStockTx extends Document {
   siteId: Types.ObjectId;
   materialId: Types.ObjectId;
+  materialName?: string;
+  unit?: string;
   type: StockTxType;
   qty: number;
   note: string;
@@ -169,6 +171,8 @@ const stockTxSchema = new Schema<IStockTx>(
   {
     siteId: { type: Schema.Types.ObjectId, ref: 'Site', required: true, index: true },
     materialId: { type: Schema.Types.ObjectId, ref: 'Material', required: true },
+    materialName: { type: String, default: '' },
+    unit: { type: String, default: '' },
     type: { type: String, enum: ['inward', 'issue', 'adjust'], required: true },
     qty: { type: Number, required: true },
     note: { type: String, default: '' },
@@ -187,6 +191,9 @@ export interface IBooking extends Document {
   amount: number;
   tokenAmount: number;
   status: BookingStatus;
+  panProof?: string;
+  aadhaarProof?: string;
+  proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
   createdBy: Types.ObjectId;
 }
 const bookingSchema = new Schema<IBooking>(
@@ -198,6 +205,9 @@ const bookingSchema = new Schema<IBooking>(
     amount: { type: Number, default: 0 },
     tokenAmount: { type: Number, default: 0 },
     status: { type: String, enum: ['booked', 'registered', 'cancelled'], default: 'booked' },
+    panProof: { type: String, default: '' },
+    aadhaarProof: { type: String, default: '' },
+    proofs: { type: [Schema.Types.Mixed], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   opts,
@@ -215,6 +225,10 @@ export interface IPayment extends Document {
   bankName?: string;
   bankBranch?: string;
   refNo?: string;
+  receiptDeleted?: boolean;
+  reversed?: boolean;
+  receiptSerial?: number;
+  chequeDate?: string;
   createdBy: Types.ObjectId;
 }
 const paymentSchema = new Schema<IPayment>(
@@ -228,6 +242,10 @@ const paymentSchema = new Schema<IPayment>(
     bankName: { type: String, default: '' },
     bankBranch: { type: String, default: '' },
     refNo: { type: String, default: '' },
+    receiptDeleted: { type: Boolean, default: false },
+    reversed: { type: Boolean, default: false },
+    receiptSerial: { type: Number },
+    chequeDate: { type: String, default: '' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   opts,
@@ -318,22 +336,54 @@ export const FlatShopInventory = model<IFlatShopInventory>('FlatShopInventory', 
 export interface ICustomer extends Document {
   siteId: Types.ObjectId;
   name: string;
+  nameGujarati?: string;
   phone: string;
   email?: string;
+  pan?: string;
+  age?: string;
+  occupation?: string;
+  religion?: string;
   address?: string;
   notes?: string;
   interest?: string;
+  unitRef?: string;
+  inquirySource?: string;
+  sourceDetail?: string;
+  inquiryStage?: string;
+  budget?: number;
+  brokerId?: string;
+  brokerName?: string;
+  panProof?: string;
+  aadhaarProof?: string;
+  proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
+  jointBuyers?: { name: string; nameGujarati?: string; pan?: string; age?: string; occupation?: string; religion?: string; address?: string }[];
   status?: string;
 }
 const customerSchema = new Schema<ICustomer>(
   {
     siteId: { type: Schema.Types.ObjectId, ref: 'Site', required: true, index: true },
     name: { type: String, required: true },
+    nameGujarati: { type: String, default: '' },
     phone: { type: String, default: '' },
     email: { type: String, default: '' },
+    pan: { type: String, default: '' },
+    age: { type: String, default: '' },
+    occupation: { type: String, default: '' },
+    religion: { type: String, default: '' },
     address: { type: String, default: '' },
     notes: { type: String, default: '' },
     interest: { type: String, default: '' },
+    unitRef: { type: String, default: '' },
+    inquirySource: { type: String, default: '' },
+    sourceDetail: { type: String, default: '' },
+    inquiryStage: { type: String, default: 'New' },
+    budget: { type: Number, default: 0 },
+    brokerId: { type: String, default: '' },
+    brokerName: { type: String, default: '' },
+    panProof: { type: String, default: '' },
+    aadhaarProof: { type: String, default: '' },
+    proofs: { type: [Schema.Types.Mixed], default: [] },
+    jointBuyers: { type: [Schema.Types.Mixed], default: [] },
     status: { type: String, default: 'lead' },
   },
   opts,

@@ -103,8 +103,10 @@ function publicUser(user: StoredUser): User {
   return result;
 }
 
-function nextSerial(database: DB, scope: string) {
-  return database.receiptCounters[scope] = (database.receiptCounters[scope] || 0) + 1;
+function nextSerial(database: DB, _scope?: string) {
+  const key = 'project-receipts';
+  database.receiptCounters[key] = (database.receiptCounters[key] || 0) + 1;
+  return database.receiptCounters[key];
 }
 
 function recordToken(database: DB, booking: Omit<Booking, 'collected'>) {
@@ -113,7 +115,7 @@ function recordToken(database: DB, booking: Omit<Booking, 'collected'>) {
     id: 'token-' + booking.id, bookingId: booking.id, siteId: booking.siteId,
     amount: booking.tokenAmount, mode: 'unspecified', note: 'Booking token',
     date: booking.createdAt.slice(0, 10), createdAt: booking.createdAt,
-    receiptSerial: nextSerial(database, booking.id),
+    receiptSerial: nextSerial(database),
   });
 }
 
@@ -141,7 +143,7 @@ async function loadDb(): Promise<DB> {
   db = { ...empty(), ...parsed };
 
   for (const payment of db.payments) {
-    if (payment.receiptSerial == null) payment.receiptSerial = nextSerial(db, payment.bookingId);
+    if (payment.receiptSerial == null) payment.receiptSerial = nextSerial(db);
   }
 
   // Ensure default accounts
@@ -323,13 +325,22 @@ function progressHistory(database: DB, siteId: string) {
 
 }
 
-function projectReport(db: DB, site: Site, month: string): MonthlyReport {
+function projectReport(db: DB, site: Site, month: string, fromDate?: string, toDate?: string): MonthlyReport {
   const reportDate = (value: string) => {
+    if (!value) return '';
     if (value.length <= 10) return value;
     const date = new Date(value);
+    if (isNaN(date.getTime())) return value.slice(0, 10);
     return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
   };
-  const within = (date: string) => reportDate(date).slice(0,7) === month;
+  const within = (date: string) => {
+    const d = reportDate(date);
+    if (!d) return false;
+    if (fromDate && toDate) return d >= fromDate && d <= toDate;
+    if (fromDate) return d >= fromDate;
+    if (toDate) return d <= toDate;
+    return d.slice(0, 7) === month;
+  };
   const bookings = db.bookings.filter(b => b.siteId === site.id && within(b.createdAt));
   const payments = db.payments.filter(p => p.siteId === site.id && within(p.date));
   const bookingName = (id: string) => db.bookings.find(b => b.id === id)?.buyerName || '—';
@@ -337,7 +348,8 @@ function projectReport(db: DB, site: Site, month: string): MonthlyReport {
   const deals = partners.flatMap(b => b.leads.flatMap(l => l.deal && within(l.deal.date) ? [{name:b.name,lead:l.name,...l.deal}] : []));
   const payouts = partners.flatMap(b => b.payouts.filter(p => within(p.date)).map(p => ({name:b.name,...p})));
   const inventory = db.flatShopInventory.filter(u => u.siteId === site.id);
-  const report: MonthlyReport = { site:site.name, month, metrics:[
+  const periodLabel = fromDate && toDate ? `${fromDate} to ${toDate}` : month;
+  const report: MonthlyReport = { site:site.name, month: periodLabel, metrics:[
     ['Bookings',String(bookings.length)],
     ['Booked value',fmtMoney(bookings.filter(b=>b.status!=='cancelled').reduce((s,b)=>s+b.amount,0))],
     ['Collections',fmtMoney(payments.filter(p=>!p.reversed).reduce((s,p)=>s+p.amount,0))],
@@ -764,6 +776,14 @@ export async function dispatch(input: {
   }
 
   const bookingIdMatch = input.path.match(/^\/bookings\/([^/]+)$/);
+  if (bookingIdMatch && input.method === 'PATCH') {
+    userFromToken(database, input.token);
+    const booking = database.bookings.find(b => b.id === bookingIdMatch[1]);
+    if (!booking) throw new ApiError(404, 'Booking not found');
+    Object.assign(booking, body);
+    await saveDb();
+    return { booking: bookingWithCollected(database, booking) };
+  }
   if (bookingIdMatch && input.method === 'DELETE') {
     userFromToken(database, input.token);
     const bookingId = bookingIdMatch[1];
@@ -851,7 +871,7 @@ export async function dispatch(input: {
     const booking = database.bookings.find((b) => b.id === bookingId);
     if (!booking) throw new ApiError(404, 'Booking not found');
     const newPayment: Payment = {
-      receiptSerial: nextSerial(database, bookingId),
+      receiptSerial: body.receiptSerial != null ? Number(body.receiptSerial) : nextSerial(database),
       id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       siteId: booking.siteId,
       bookingId,
@@ -859,6 +879,7 @@ export async function dispatch(input: {
       mode: (body.mode as PaymentMode) || 'upi',
       note: String(body.note || ''),
       date: String(body.date || todayStr()),
+      chequeDate: body.chequeDate ? String(body.chequeDate) : undefined,
       bankName: body.bankName ? String(body.bankName).trim() : undefined,
       bankBranch: body.bankBranch ? String(body.bankBranch).trim() : undefined,
       refNo: body.refNo ? String(body.refNo).trim() : undefined,
@@ -1005,9 +1026,10 @@ export async function dispatch(input: {
     const site = database.sites.find(s => s.id === partnerRoute[1]);
     if (!site) throw new ApiError(404,'Site not found');
     if (partnerRoute[2] === 'monthly-report' && input.method === 'GET') {
-      const month = input.query?.month || '';
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ApiError(400,'Invalid month');
-      return projectReport(database, site, month);
+      const fromDate = input.query?.fromDate || '';
+      const toDate = input.query?.toDate || '';
+      const month = input.query?.month || todayStr().slice(0, 7);
+      return projectReport(database, site, month, fromDate, toDate);
     }
     const brokers = database.brokers.filter(b=>b.siteId===site.id);
     if (input.method === 'GET') return {brokers};
@@ -1121,7 +1143,7 @@ export async function dispatch(input: {
       if ([material.stockQty,material.rate,material.reorderLevel].some(n => !Number.isFinite(n) || n < 0)) throw new ApiError(400, 'Enter valid non-negative quantities and rate.');
       database.materials.push(material);
       database.stockTx.push({ id: newId(), siteId, materialId: id, materialName: material.name, unit: material.unit,
-        type: 'adjust', qty: material.stockQty, note: 'Opening stock', createdAt });
+        type: 'inward', qty: material.stockQty, note: 'Opening stock / addition', createdAt });
       return commit({ material });
     }
     const document = { id, siteId, createdAt, title: String(body.title), category: String(body.category), mimeType: String(body.mimeType), size: Number(body.size) };

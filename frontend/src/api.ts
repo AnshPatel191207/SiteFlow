@@ -104,7 +104,10 @@ import type { Broker, BrokerAction, MonthlyReport } from './partners';
 export const api = {
   brokers: (siteId: string) => request<{ brokers: Broker[] }>(`/sites/${siteId}/brokers`),
   manageBroker: (siteId: string, body: BrokerAction) => request<{ brokers: Broker[] }>(`/sites/${siteId}/brokers`, {method:'POST',body}),
-  monthlyReport: (siteId: string, month: string) => request<MonthlyReport>(`/sites/${siteId}/monthly-report`, { query: { month } }),
+  monthlyReport: (siteId: string, monthOrFromDate: string, toDate?: string) =>
+    request<MonthlyReport>(`/sites/${siteId}/monthly-report`, {
+      query: toDate ? { fromDate: monthOrFromDate, toDate } : { month: monthOrFromDate },
+    }),
   // auth
   login: (email: string, password: string) =>
     request<{ token: string; user: User }>('/auth/login', { method: 'POST', body: { email, password } }),

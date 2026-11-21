@@ -56,9 +56,10 @@ export default function MaterialsScreen(): React.ReactElement {
     const material = materials.find(m => m.id === tx.materialId);
     const date = new Date(tx.createdAt);
     const day = [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
-    const kind = tx.note === 'Opening stock' ? 'Opening stock' : tx.type === 'adjust' ? 'Adjusted to' : tx.type === 'issue' ? 'Issued' : 'Received';
-    return {tx, day, kind, name:tx.materialName || material?.name || 'Removed material', unit:tx.unit || material?.unit || ''};
-  }).filter(r => (movement === 'All' || movement === r.kind) && (!from || r.day >= from) && (!to || r.day <= to)
+    const isOpening = tx.note?.toLowerCase().includes('opening') || tx.note?.toLowerCase().includes('initial');
+    const kind = isOpening ? 'Opening stock / addition' : tx.type === 'adjust' ? 'Adjusted to' : tx.type === 'issue' ? 'Issued' : 'Received';
+    return {tx, day, kind, name:tx.materialName || material?.name || 'Stock item', unit:tx.unit || material?.unit || ''};
+  }).filter(r => (movement === 'All' || movement === r.kind || (movement === 'Received' && (r.kind === 'Received' || r.kind === 'Opening stock / addition'))) && (!from || r.day >= from) && (!to || r.day <= to)
     && (!minimum || r.tx.qty >= Number(minimum)) && (!maximum || r.tx.qty <= Number(maximum))
     && [r.name,r.unit,r.tx.note].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())));
   if (oldest) rows.reverse();
@@ -349,7 +350,7 @@ export default function MaterialsScreen(): React.ReactElement {
             </View>
             <FlatList keyboardShouldPersistTaps="handled" ListHeaderComponent={filtersOpen ? <View style={{gap:6}}>
               <TextInput placeholder="Search material, unit or note" value={search} onChangeText={setSearch}/>
-              <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{['All','Opening stock','Received','Issued','Adjusted to'].map(k=><Button small key={k} title={k} variant={movement===k?'primary':'outline'} onPress={()=>setMovement(k)}/>)}</View>
+              <View style={{flexDirection:'row',flexWrap:'wrap',gap:4}}>{['All','Opening stock / addition','Received','Issued','Adjusted to'].map(k=><Button small key={k} title={k} variant={movement===k?'primary':'outline'} onPress={()=>setMovement(k)}/>)}</View>
               <View style={styles.formRow}><TextInput style={{flex:1}} placeholder="From YYYY-MM-DD" value={from} onChangeText={setFrom}/><TextInput style={{flex:1}} placeholder="To YYYY-MM-DD" value={to} onChangeText={setTo}/></View>
               <View style={styles.formRow}><TextInput style={{flex:1}} placeholder="Min quantity" keyboardType="numeric" value={minimum} onChangeText={setMinimum}/><TextInput style={{flex:1}} placeholder="Max quantity" keyboardType="numeric" value={maximum} onChangeText={setMaximum}/></View>
               <View style={styles.formRow}><Button small variant="outline" title={oldest?'Oldest first':'Newest first'} onPress={()=>setOldest(!oldest)}/><Button small variant="outline" title="Reset filters" onPress={()=>{setFrom('');setTo('');setMinimum('');setMaximum('');setMovement('All');setSearch('');setOldest(false)}}/></View>

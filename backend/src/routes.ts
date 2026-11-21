@@ -364,13 +364,15 @@ r.get('/sites/:siteId/materials', requireAuth, requireRole('owner', 'office', 's
   try {
     const { siteId } = req.params;
     const materials = await Material.find({ siteId }).sort({ name: 1 });
-    const history = await StockTx.find({ siteId }).sort({ createdAt: -1 }).limit(100);
+    const history = await StockTx.find({ siteId }).sort({ createdAt: -1 }).limit(100).populate('materialId');
     res.json({
       materials: materials.map(toMaterialDto),
       history: history.map((h) => ({
         id: h._id.toString(),
         siteId: h.siteId.toString(),
-        materialId: h.materialId.toString(),
+        materialId: (h.materialId as any)?._id?.toString() || h.materialId?.toString() || '',
+        materialName: (h as any).materialName || (h.materialId as any)?.name || 'Material',
+        unit: (h as any).unit || (h.materialId as any)?.unit || '',
         type: h.type,
         qty: h.qty,
         note: h.note,
@@ -385,6 +387,18 @@ r.get('/sites/:siteId/materials', requireAuth, requireRole('owner', 'office', 's
 r.post('/sites/:siteId/materials', requireAuth, requireRole('owner', 'office', 'supervisor'), async (req: Request, res: Response): Promise<void> => {
   try {
     const material = await Material.create({ ...req.body, siteId: req.params.siteId });
+    if (material.stockQty > 0) {
+      await StockTx.create({
+        siteId: material.siteId,
+        materialId: material._id,
+        materialName: material.name,
+        unit: material.unit,
+        type: 'inward',
+        qty: material.stockQty,
+        note: 'Opening stock / addition',
+        createdBy: new Types.ObjectId(req.user!.id),
+      });
+    }
     res.status(201).json({ material: toMaterialDto(material) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -406,7 +420,14 @@ r.patch('/materials/:id', requireAuth, requireRole('owner', 'office', 'superviso
 
 r.delete('/materials/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
-    await Material.findByIdAndDelete(req.params.id);
+    const material = await Material.findById(req.params.id);
+    if (material) {
+      await StockTx.updateMany(
+        { materialId: material._id },
+        { $set: { materialName: material.name, unit: material.unit } }
+      );
+      await Material.findByIdAndDelete(req.params.id);
+    }
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -424,6 +445,8 @@ r.post('/materials/:id/move', requireAuth, requireRole('owner', 'office', 'super
     await StockTx.create({
       siteId: material.siteId,
       materialId: material._id,
+      materialName: material.name,
+      unit: material.unit,
       type,
       qty: Number(qty),
       note: note || '',
@@ -558,11 +581,16 @@ const toBookingDto = (b: any, collected = 0) => ({
   id: b._id.toString(),
   siteId: b.siteId.toString(),
   buyerName: b.buyerName,
+  buyerNameEnglish: b.buyerNameEnglish || '',
   buyerPhone: b.buyerPhone,
   unitRef: b.unitRef,
   amount: b.amount,
   tokenAmount: b.tokenAmount,
   status: b.status,
+  panProof: b.panProof || '',
+  aadhaarProof: b.aadhaarProof || '',
+  proofs: b.proofs || [],
+  jointBuyers: b.jointBuyers || [],
   collected,
   createdAt: b.createdAt?.toISOString?.() || new Date().toISOString(),
   updatedAt: b.updatedAt?.toISOString?.() || new Date().toISOString(),
@@ -587,8 +615,10 @@ r.get('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office', 'ac
     const payments = await Payment.find({ bookingId: { $in: bookingIds } });
     const collectedMap = new Map<string, number>();
     for (const p of payments) {
-      const id = p.bookingId.toString();
-      collectedMap.set(id, (collectedMap.get(id) || 0) + p.amount);
+      if (!p.reversed) {
+        const id = p.bookingId.toString();
+        collectedMap.set(id, (collectedMap.get(id) || 0) + p.amount);
+      }
     }
     res.json({
       bookings: bookings.map((b) => toBookingDto(b, collectedMap.get(b._id.toString()) || 0)),
@@ -627,7 +657,7 @@ r.patch('/bookings/:id', requireAuth, requireRole('owner', 'office'), async (req
       return;
     }
     const payments = await Payment.find({ bookingId: booking._id });
-    const collected = payments.reduce((sum, p) => sum + p.amount, 0);
+    const collected = payments.reduce((sum, p) => sum + (p.reversed ? 0 : p.amount), 0);
     res.json({ booking: toBookingDto(booking, collected) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -662,6 +692,10 @@ const toPaymentDto = (p: any) => ({
   bankName: p.bankName,
   bankBranch: p.bankBranch,
   refNo: p.refNo,
+  reversed: !!p.reversed,
+  receiptDeleted: !!p.receiptDeleted,
+  receiptSerial: p.receiptSerial,
+  chequeDate: p.chequeDate || '',
   createdAt: p.createdAt?.toISOString?.() || new Date().toISOString(),
 });
 
@@ -690,13 +724,67 @@ r.post('/bookings/:bookingId/payments', requireAuth, requireRole('owner', 'offic
       res.status(404).json({ error: 'Booking not found' });
       return;
     }
+    let receiptSerial = req.body.receiptSerial;
+    if (typeof receiptSerial !== 'number') {
+      const highestPayment = await Payment.findOne({ siteId: booking.siteId, receiptSerial: { $exists: true } }).sort({ receiptSerial: -1 });
+      receiptSerial = (highestPayment?.receiptSerial || 0) + 1;
+    }
     const payment = await Payment.create({
       ...req.body,
+      receiptSerial,
       bookingId: booking._id,
       siteId: booking.siteId,
       createdBy: new Types.ObjectId(req.user!.id),
     });
     res.status(201).json({ payment: toPaymentDto(payment) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.delete('/payments/:id/receipt', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const payment = await Payment.findById(req.params.id);
+    if (!payment) {
+      res.status(404).json({ error: 'Payment not found' });
+      return;
+    }
+    payment.receiptDeleted = true;
+    await payment.save();
+    res.json({ ok: true, payment: toPaymentDto(payment) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/payments/:id/reverse', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const payment = await Payment.findById(req.params.id);
+    if (!payment) {
+      res.status(404).json({ error: 'Payment not found' });
+      return;
+    }
+    payment.reversed = true;
+    await payment.save();
+    res.json({ ok: true, payment: toPaymentDto(payment) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/receipt-serial', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { scope } = req.body;
+    let siteId: any = null;
+    if (scope && Types.ObjectId.isValid(scope)) {
+      const b = await Booking.findById(scope);
+      if (b) siteId = b.siteId;
+    }
+    const query: any = { receiptSerial: { $exists: true } };
+    if (siteId) query.siteId = siteId;
+    const highestPayment = await Payment.findOne(query).sort({ receiptSerial: -1 });
+    const serial = (highestPayment?.receiptSerial || 0) + 1;
+    res.json({ serial });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -792,12 +880,29 @@ const toCustomerDto = (c: any) => ({
   id: c._id.toString(),
   siteId: c.siteId.toString(),
   name: c.name,
-  phone: c.phone,
-  email: c.email,
-  address: c.address,
-  notes: c.notes,
-  interest: c.interest,
-  status: c.status,
+  nameGujarati: c.nameGujarati || '',
+  nameEnglish: c.nameEnglish || '',
+  phone: c.phone || '',
+  email: c.email || '',
+  pan: c.pan || '',
+  age: c.age || '',
+  occupation: c.occupation || '',
+  religion: c.religion || '',
+  address: c.address || '',
+  notes: c.notes || '',
+  interest: c.interest || '',
+  unitRef: c.unitRef || '',
+  inquirySource: c.inquirySource || '',
+  sourceDetail: c.sourceDetail || '',
+  inquiryStage: c.inquiryStage || 'New',
+  budget: c.budget || 0,
+  brokerId: c.brokerId || '',
+  brokerName: c.brokerName || '',
+  panProof: c.panProof || '',
+  aadhaarProof: c.aadhaarProof || '',
+  proofs: c.proofs || [],
+  jointBuyers: c.jointBuyers || [],
+  status: c.status || 'lead',
   createdAt: c.createdAt?.toISOString?.() || new Date().toISOString(),
   updatedAt: c.updatedAt?.toISOString?.() || new Date().toISOString(),
 });
@@ -857,7 +962,10 @@ const toBrokerDto = (b: any) => ({
 r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
+    const fromDate = (req.query.fromDate as string) || '';
+    const toDate = (req.query.toDate as string) || '';
     const month = (req.query.month as string) || todayStr().slice(0, 7);
+    const reportPeriod = fromDate && toDate ? `${fromDate} to ${toDate}` : month;
 
     const site = await Site.findById(siteId);
     if (!site) {
@@ -905,7 +1013,14 @@ r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office
       ].join('-');
     };
 
-    const within = (dateStr: any) => reportDate(dateStr).slice(0, 7) === month;
+    const within = (dateStr: any) => {
+      const d = reportDate(dateStr);
+      if (!d) return false;
+      if (fromDate && toDate) return d >= fromDate && d <= toDate;
+      if (fromDate) return d >= fromDate;
+      if (toDate) return d <= toDate;
+      return d.slice(0, 7) === month;
+    };
 
     const mBookings = bookings.filter((b) => within((b as any).createdAt));
     const mPayments = payments.filter((p) => within(p.date));
@@ -1039,7 +1154,7 @@ r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office
 
     res.json({
       site: site.name,
-      month,
+      month: reportPeriod,
       metrics: [
         ['Bookings', String(mBookings.length)],
         ['Booked value', fmtCurrency(totalBookingsValue)],

@@ -3,7 +3,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Booking, Invoice, Site } from './types';
-import { amountInWords, fmtDate, fmtMoney, todayStr } from './format';
+import { amountInWords, fmtDate, fmtMoney, todayStr, toDDMMYYYY } from './format';
 
 export const COMPANY = {
   name: 'SiteFlow Constructions Pvt. Ltd.',
@@ -104,21 +104,24 @@ export interface ReceiptData {
   bankName?: string;
   bankBranch?: string;
   txDate?: string;
+  chequeDate?: string;
 }
 
 export function generateReceiptHtml(data: ReceiptData): string {
   const {
-    date = fmtDate(todayStr()),
-    receiptNo = 'SAN-REC-001',
+    date = toDDMMYYYY(todayStr()),
+    receiptNo = '01',
     buyerName = '',
     amount = 0,
     amountWords = '',
     paymentMode = '',
     bankName = '',
     bankBranch = '',
-    txDate = fmtDate(todayStr()),
+    txDate = '',
+    chequeDate = '',
   } = data || {};
 
+  const effectiveChequeDate = chequeDate || txDate || date;
   const numAmt = Number(amount) || 0;
   const formattedAmount = numAmt > 0 ? numAmt.toLocaleString('en-IN') : '';
   const finalWords = amountWords || (numAmt > 0 ? amountInWords(numAmt) : '');
@@ -139,7 +142,7 @@ export function generateReceiptHtml(data: ReceiptData): string {
     ${field(261,306,168,date)}${field(898,306,200,receiptNo)}
     <div class="names" style="font-size:${Math.min(18, 1750 / Math.max(1,buyerName.length))}px">${escape(buyerName)}</div>
     ${field(381,448,716,finalWords)}${field(530,500,567,paymentMode)}
-    ${field(315,547,598,bankName)}${field(978,547,120,txDate)}
+    ${field(315,547,598,bankName)}${field(978,547,120,effectiveChequeDate)}
     <span class="branch">Bank branch :</span>${field(315,577,494,bankBranch)}
     ${field(263,644,264,formattedAmount ? formattedAmount + '/-' : '')}
     </div></div></body></html>`;
@@ -152,8 +155,23 @@ export async function previewReceiptPdf(data: ReceiptData): Promise<void> {
   await previewHtml(html, `Receipt_${safeNumber}`, { width: 612, height: 396 });
 }
 
-export function receiptNumber(unit: string | undefined, serial: number) {
-  return `SAN-REC-${unit?.replace(/[^a-zA-Z0-9]/g, '') || 'PAY'}-${serial}`;
+export function receiptNumber(unitOrSerial?: string | number, maybeSerial?: number): string {
+  let num = 1;
+  if (typeof unitOrSerial === 'number') {
+    num = unitOrSerial;
+  } else if (typeof maybeSerial === 'number') {
+    num = maybeSerial;
+  } else if (typeof unitOrSerial === 'string') {
+    const trimmed = unitOrSerial.trim();
+    if (/^\d+$/.test(trimmed)) {
+      num = parseInt(trimmed, 10);
+    } else if (trimmed.includes('-')) {
+      const parts = trimmed.split('-');
+      const last = parts[parts.length - 1];
+      if (/^\d+$/.test(last)) num = parseInt(last, 10);
+    }
+  }
+  return num < 10 ? `0${num}` : `${num}`;
 }
 
 export async function previewPaymentReceiptPdf(
@@ -163,14 +181,14 @@ export async function previewPaymentReceiptPdf(
   customOverrides?: Partial<ReceiptData>,
 ): Promise<void> {
   const numAmt = Number(payment.amount) || 0;
-  const recNo = receiptNumber(booking.unitRef, payment.receiptSerial || 1);
+  const recNo = receiptNumber(payment.receiptSerial || 1);
 
   const modeDisplay = payment.mode
     ? `${payment.mode.toUpperCase()}${payment.refNo ? ' / Ref: ' + payment.refNo : (payment.note ? ' - ' + payment.note : '')}`
     : 'Cheque / Draft / RTGS / IMPS';
 
   const receiptData: ReceiptData = {
-    date: fmtDate(payment.date || todayStr()),
+    date: toDDMMYYYY(payment.date || todayStr()),
     receiptNo: recNo,
     buyerName: booking.buyerName,
     amount: numAmt,
@@ -178,7 +196,8 @@ export async function previewPaymentReceiptPdf(
     paymentMode: modeDisplay,
     bankName: payment.bankName || (payment.note?.includes('Bank') ? payment.note : ''),
     bankBranch: payment.bankBranch || '',
-    txDate: fmtDate(payment.date || todayStr()),
+    txDate: toDDMMYYYY(payment.chequeDate || payment.date || todayStr()),
+    chequeDate: toDDMMYYYY(payment.chequeDate || payment.date || todayStr()),
     ...customOverrides,
   };
   const html = generateReceiptHtml(receiptData);
@@ -218,8 +237,50 @@ import {
   generateBanakhatHtml,
   generateSaleDeedHtml,
   DocContextData,
+  DocBuyerParty,
 } from './gujaratiLegalDocs';
 import { FlatShopInventory, Payment } from './types';
+
+export async function printProofDocument(
+  title: string,
+  dataUrlOrUri: string,
+  subtext?: string,
+): Promise<void> {
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>${title}</title>
+  <style>
+    @page { size: A4 portrait; margin: 15mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 24px; color: #1e293b; }
+    .header { border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .title { font-size: 20px; font-weight: 800; color: #0f172a; }
+    .subtext { font-size: 13px; color: #64748b; margin-top: 4px; }
+    .badge { background: #e0f2fe; color: #0284c7; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 9999px; }
+    .proof-container { display: flex; justify-content: center; align-items: center; border: 1.5px dashed #94a3b8; border-radius: 12px; padding: 20px; background: #f8fafc; min-height: 520px; }
+    .proof-img { max-width: 100%; max-height: 820px; object-fit: contain; border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    .footer { margin-top: 36px; font-size: 11px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">${title}</div>
+      ${subtext ? `<div class="subtext">${subtext}</div>` : ''}
+    </div>
+    <div class="badge">LEGAL PROOF ATTACHMENT</div>
+  </div>
+  <div class="proof-container">
+    <img class="proof-img" src="${dataUrlOrUri}" alt="${title}" />
+  </div>
+  <div class="footer">
+    SiteFlow Customer Verification & Legal Attachment Proof • Printed on ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+  </div>
+</body>
+</html>`;
+  await previewHtml(html, title.replace(/[^a-zA-Z0-9_-]/g, '_'), { width: 595, height: 842 });
+}
 
 export async function previewAgreementPdf(
   booking: Booking,
@@ -227,10 +288,14 @@ export async function previewAgreementPdf(
   unitOverride?: FlatShopInventory,
   customPayments?: Payment[],
   customOverrides?: {
+    buyerName?: string;
+    buyerNameEnglish?: string;
     buyerPan?: string;
     buyerAge?: string;
     buyerOccupation?: string;
+    buyerReligion?: string;
     buyerAddress?: string;
+    jointBuyers?: DocBuyerParty[];
   },
 ): Promise<void> {
   validateMobile(booking.buyerPhone);
@@ -248,10 +313,14 @@ export async function previewDeedPdf(
   unitOverride?: FlatShopInventory,
   customPayments?: Payment[],
   customOverrides?: {
+    buyerName?: string;
+    buyerNameEnglish?: string;
     buyerPan?: string;
     buyerAge?: string;
     buyerOccupation?: string;
+    buyerReligion?: string;
     buyerAddress?: string;
+    jointBuyers?: DocBuyerParty[];
   },
 ): Promise<void> {
   validateMobile(booking.buyerPhone);

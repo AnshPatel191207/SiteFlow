@@ -2,6 +2,8 @@ import { isBookingContact } from '../bookingContact';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import type { RootTabParamList } from '../navigationRef';
 import { OccupationInput } from '../components/OccupationInput';
+import { AgeDropdownInput } from '../components/AgeDropdownInput';
+import { ReligionDropdownInput } from '../components/ReligionDropdownInput';
 import { File as ExpoFile } from 'expo-file-system';
 import { showAlert } from '../alerts';
 import { useDesktopLayout, desktopDialog, desktopOverlay } from '../layout';
@@ -24,11 +26,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
 import { useSites } from '../store';
-import { Booking, Customer, FlatShopInventory, Invoice, Payment, PaymentMode } from '../types';
-import { fmtDate, fmtMoney, todayStr } from '../format';
+import { Booking, Customer, FlatShopInventory, Invoice, Payment, PaymentMode, ProofDoc, JointBuyer } from '../types';
+import { fmtDate, fmtMoney, todayStr, todayDDMMYYYY, toDDMMYYYY, toYYYYMMDD } from '../format';
+import { Broker } from '../partners';
 import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
 import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
-import { receiptNumber, previewAgreementPdf, previewDeedPdf, previewInvoicePdf, previewReceiptPdf, previewPaymentReceiptPdf } from '../pdf';
+import { receiptNumber, previewAgreementPdf, previewDeedPdf, previewInvoicePdf, previewReceiptPdf, previewPaymentReceiptPdf, printProofDocument } from '../pdf';
+import * as FileSystem from 'expo-file-system/legacy';
 import { BookingRow, parseBookingsXlsx } from '../xlsx';
 import InventoryView from '../components/InventoryView';
 
@@ -111,7 +115,8 @@ export default function SalesScreen(): React.ReactElement {
   const [payBank, setPayBank] = useState('State Bank of India');
   const [payBranch, setPayBranch] = useState('');
   const [payRef, setPayRef] = useState('');
-  const [payDate, setPayDate] = useState(todayStr());
+  const [payDate, setPayDate] = useState(todayDDMMYYYY());
+  const [payChequeDate, setPayChequeDate] = useState(todayDDMMYYYY());
   const [payNote, setPayNote] = useState('');
   const [payBusy, setPayBusy] = useState(false);
 
@@ -129,41 +134,106 @@ export default function SalesScreen(): React.ReactElement {
   const [recBank, setRecBank] = useState('State Bank of India');
   const [recBranch, setRecBranch] = useState('');
   const [recRef, setRecRef] = useState('RTGS / Cheque Payment');
-  const [recDate, setRecDate] = useState(todayStr());
+  const [recDate, setRecDate] = useState(todayDDMMYYYY());
+  const [recChequeDate, setRecChequeDate] = useState(todayDDMMYYYY());
   const [recBusy, setRecBusy] = useState(false);
 
-  // Customer Management
+  // Customer Management & Brokers
+  const [brokers, setBrokers] = useState<Broker[]>([]);
+  const [selectedBrokerFilter, setSelectedBrokerFilter] = useState<string>('All');
   const [custSearch, setCustSearch] = useState('');
   const [showCustModal, setShowCustModal] = useState(false);
   const [editingCustId, setEditingCustId] = useState<string | null>(null);
   const [cName, setCName] = useState('');
+  const [cNameGujarati, setCNameGujarati] = useState('');
   const [cPhone, setCPhone] = useState('');
   const [cEmail, setCEmail] = useState('');
   const [cPan, setCPan] = useState('');
-  const [cAge, setCAge] = useState('૪૦');
-  const [cOccupation, setCOccupation] = useState('વેપાર / નોકરી');
-  const [cAddress, setCAddress] = useState('અમદાવાદ, ગુજરાત');
+  const [cAge, setCAge] = useState('');
+  const [cOccupation, setCOccupation] = useState('');
+  const [cReligion, setCReligion] = useState('હિન્દુ');
+  const [cAddress, setCAddress] = useState('');
   const [cUnit, setCUnit] = useState('');
   const [cNotes, setCNotes] = useState('');
+  const [cBrokerId, setCBrokerId] = useState('');
+  const [cBrokerName, setCBrokerName] = useState('');
   const [custBusy, setCustBusy] = useState(false);
 
   // Gujarati Legal Docs modal
   const [docTarget, setDocTarget] = useState<Booking | null>(null);
+  const [docSelectedBuyer, setDocSelectedBuyer] = useState('');
+  const [docNameGujarati, setDocNameGujarati] = useState('');
+  const [docNameEnglish, setDocNameEnglish] = useState('');
   const [docPan, setDocPan] = useState('');
-  const [docAge, setDocAge] = useState('૪૦');
-  const [docOccupation, setDocOccupation] = useState('વેપાર / નોકરી');
-  const [docAddress, setDocAddress] = useState('અમદાવાદ, ગુજરાત');
+  const [docAge, setDocAge] = useState('પુખ્ત');
+  const [docOccupation, setDocOccupation] = useState('');
+  const [docReligion, setDocReligion] = useState('હિન્દુ');
+  const [docAddress, setDocAddress] = useState('');
   const [docPhone, setDocPhone] = useState('');
   const [docBusy, setDocBusy] = useState(false);
+
+  // Joint Buyer (Buyer 2) state
+  const [hasBuyer2, setHasBuyer2] = useState(false);
+  const [b2NameGujarati, setB2NameGujarati] = useState('');
+  const [b2NameEnglish, setB2NameEnglish] = useState('');
+  const [b2Pan, setB2Pan] = useState('');
+  const [b2Age, setB2Age] = useState('પુખ્ત');
+  const [b2Occupation, setB2Occupation] = useState('');
+  const [b2Religion, setB2Religion] = useState('હિન્દુ');
+  const [b2Address, setB2Address] = useState('');
 
   const openDocModal = (b: Booking) => {
     const contact = customers.find(customer => isBookingContact(customer, b));
     setDocTarget(b);
-    setDocPhone(b.buyerPhone || '');
+    setDocSelectedBuyer(b.buyerName);
+    setDocNameGujarati(contact?.nameGujarati || b.buyerName);
+    setDocNameEnglish(b.buyerNameEnglish || contact?.nameEnglish || '');
+    setDocPhone(b.buyerPhone || contact?.phone || '');
     setDocPan(contact?.pan || (b as any).buyerPan || '');
-    setDocAge(contact?.age || (b as any).buyerAge || '૪૦');
-    setDocOccupation(contact?.occupation || (b as any).buyerOccupation || 'વેપાર / નોકરી');
-    setDocAddress(contact?.address || (b as any).buyerAddress || 'અમદાવાદ, ગુજરાત');
+    setDocAge(contact?.age || (b as any).buyerAge || 'પુખ્ત');
+    setDocOccupation(contact?.occupation || (b as any).buyerOccupation || '');
+    setDocReligion(contact?.religion || (b as any).buyerReligion || 'હિન્દુ');
+    setDocAddress(contact?.address || (b as any).buyerAddress || '');
+
+    const jb = (b.jointBuyers && b.jointBuyers[0]) || (contact?.jointBuyers && contact?.jointBuyers[0]);
+    if (jb) {
+      setHasBuyer2(true);
+      setB2NameGujarati(jb.name || '');
+      setB2NameEnglish(jb.nameEnglish || '');
+      setB2Pan(jb.pan || '');
+      setB2Age(jb.age || 'પુખ્ત');
+      setB2Occupation(jb.occupation || '');
+      setB2Religion(jb.religion || 'હિન્દુ');
+      setB2Address(jb.address || '');
+    } else {
+      setHasBuyer2(false);
+      setB2NameGujarati('');
+      setB2NameEnglish('');
+      setB2Pan('');
+      setB2Age('પુખ્ત');
+      setB2Occupation('');
+      setB2Religion('હિન્દુ');
+      setB2Address('');
+    }
+  };
+
+  const onSelectDocBuyer = (selectedName: string) => {
+    setDocSelectedBuyer(selectedName);
+    const foundCust = customers.find(c => c.name === selectedName || c.nameGujarati === selectedName);
+    if (foundCust) {
+      setDocNameGujarati(foundCust.nameGujarati || foundCust.name);
+      setDocNameEnglish(foundCust.nameEnglish || '');
+      setDocPan(foundCust.pan || '');
+      setDocAge(foundCust.age || 'પુખ્ત');
+      setDocOccupation(foundCust.occupation || '');
+      setDocReligion(foundCust.religion || 'હિન્દુ');
+      setDocAddress(foundCust.address || '');
+      setDocPhone(foundCust.phone || '');
+    } else if (docTarget) {
+      setDocNameGujarati(docTarget.buyerName);
+      setDocNameEnglish(docTarget.buyerNameEnglish || '');
+      setDocPhone(docTarget.buyerPhone || '');
+    }
   };
 
   // Import modal
@@ -179,14 +249,16 @@ export default function SalesScreen(): React.ReactElement {
       return;
     }
     try {
-      const [{ bookings: b }, { customers: cList }, { payments: pList }] = await Promise.all([
+      const [{ bookings: b }, { customers: cList }, { payments: pList }, bList] = await Promise.all([
         api.getBookings(activeSiteId),
         api.getCustomers(activeSiteId),
         api.getSitePayments(activeSiteId),
+        api.brokers(activeSiteId).catch(() => ({ brokers: [] })),
       ]);
       setBookings(b);
       setCustomers(cList);
       setPayments(pList.filter(payment => !payment.receiptDeleted));
+      setBrokers(bList.brokers || []);
     } finally {
       setLoading(false);
     }
@@ -247,11 +319,12 @@ export default function SalesScreen(): React.ReactElement {
         amount: amt,
         mode: payMode,
         note: payNote.trim(),
-        date: payDate || todayStr(),
+        date: payDate ? toYYYYMMDD(payDate) : todayStr(),
+        chequeDate: payChequeDate ? toYYYYMMDD(payChequeDate) : undefined,
         bankName: payBank.trim() || undefined,
         bankBranch: payBranch.trim() || undefined,
         refNo: payRef.trim() || undefined,
-      });
+      } as any);
       const currentTarget = payTarget;
       setPayTarget(null);
       setPayAmount('');
@@ -259,7 +332,8 @@ export default function SalesScreen(): React.ReactElement {
       setPayBank('State Bank of India');
       setPayBranch('');
       setPayRef('');
-      setPayDate(todayStr());
+      setPayDate(todayDDMMYYYY());
+      setPayChequeDate(todayDDMMYYYY());
       await load();
 
       if (andGenerateReceipt && res?.payment) {
@@ -336,34 +410,43 @@ export default function SalesScreen(): React.ReactElement {
 
   // Customer CRUD Operations
   const openNewCustomerModal = () => {
-    setContactBooking(null); setSource('');setSourceDetail('');setInterest('');setBudget('');setInquiryStage('New');
+    setContactBooking(null);
+    setSource(''); setSourceDetail(''); setInterest(''); setBudget(''); setInquiryStage('New');
     setEditingCustId(null);
     setCName('');
+    setCNameGujarati('');
     setCPhone('');
     setCEmail('');
     setCPan('');
     setCAge('');
     setCOccupation('');
+    setCReligion('હિન્દુ');
     setCAddress('');
     setCUnit('');
     setCNotes('');
+    setCBrokerId('');
+    setCBrokerName('');
     setShowCustModal(true);
   };
 
   const openEditCustomerModal = (c: Customer) => {
     setContactBooking(null);
-    setSource(c.inquirySource || '');setSourceDetail(c.sourceDetail || '');setInterest(c.interest || '');
-    setBudget(c.budget ? String(c.budget) : '');setInquiryStage(c.inquiryStage || 'New');
+    setSource(c.inquirySource || ''); setSourceDetail(c.sourceDetail || ''); setInterest(c.interest || '');
+    setBudget(c.budget ? String(c.budget) : ''); setInquiryStage(c.inquiryStage || 'New');
     setEditingCustId(c.id);
     setCName(c.name);
+    setCNameGujarati(c.nameGujarati || '');
     setCPhone(c.phone || '');
     setCEmail(c.email || '');
     setCPan(c.pan || '');
     setCAge(c.age || '');
     setCOccupation(c.occupation || '');
+    setCReligion(c.religion || 'હિન્દુ');
     setCAddress(c.address || '');
     setCUnit(c.unitRef || '');
     setCNotes(c.notes || '');
+    setCBrokerId(c.brokerId || '');
+    setCBrokerName(c.brokerName || '');
     setShowCustModal(true);
   };
 
@@ -375,13 +458,26 @@ export default function SalesScreen(): React.ReactElement {
     }
     setCustBusy(true);
     try {
-      const details={name:cName.trim(), phone:cPhone.trim(), email:cEmail.trim(), pan:cPan.trim(),
-        age:cAge.trim(),occupation:cOccupation.trim(),address:cAddress.trim(),notes:cNotes.trim(),unitRef:cUnit.trim(),
-        ...(contactBooking ? {} : { inquirySource:source,sourceDetail:sourceDetail.trim(),budget:Number(budget.replace(/,/g,'')),interest,inquiryStage })};
+      const details = {
+        name: cName.trim(),
+        nameGujarati: cNameGujarati.trim(),
+        phone: cPhone.trim(),
+        email: cEmail.trim(),
+        pan: cPan.trim(),
+        age: cAge.trim(),
+        occupation: cOccupation.trim(),
+        religion: cReligion.trim(),
+        address: cAddress.trim(),
+        notes: cNotes.trim(),
+        unitRef: cUnit.trim(),
+        brokerId: cBrokerId,
+        brokerName: cBrokerName,
+        ...(contactBooking ? {} : { inquirySource: source, sourceDetail: sourceDetail.trim(), budget: Number(budget.replace(/,/g, '')), interest, inquiryStage }),
+      };
       if (details.budget !== undefined && (!Number.isFinite(details.budget) || details.budget < 0)) throw new Error('Enter a valid expected budget.');
-      if (contactBooking) await api.editBookingContact(contactBooking.id,details);
-      else if(editingCustId) await api.updateCustomer(editingCustId,details);
-      else await api.createCustomer(activeSiteId,{...details,siteId:activeSiteId});
+      if (contactBooking) await api.editBookingContact(contactBooking.id, details);
+      else if (editingCustId) await api.updateCustomer(editingCustId, details);
+      else await api.createCustomer(activeSiteId, { ...details, siteId: activeSiteId });
       setShowCustModal(false);
       await load();
     } catch (e) {
@@ -409,6 +505,106 @@ export default function SalesScreen(): React.ReactElement {
     ]);
   };
 
+  // Customer Proofs (PAN & Aadhaar) CRUD and Print
+  const uploadCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ['image/*', 'application/pdf'],
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets || !picked.assets[0]) return;
+      const file = picked.assets[0];
+      let dataUrl = file.uri;
+      if (Platform.OS === 'web' && (file as any).file) {
+        const reader = new FileReader();
+        dataUrl = await new Promise<string>((resolve) => {
+          reader.onload = () => resolve(reader.result as string);
+          reader.readAsDataURL((file as any).file);
+        });
+      } else {
+        try {
+          const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+          const mime = file.mimeType || (file.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+          dataUrl = `data:${mime};base64,${base64}`;
+        } catch {
+          dataUrl = file.uri;
+        }
+      }
+      const newProof: ProofDoc = {
+        id: `proof-${Date.now()}`,
+        type,
+        name: file.name || (type === 'pan' ? 'PAN_Card' : 'Aadhaar_Card'),
+        dataUrl,
+        uploadedAt: new Date().toISOString(),
+      };
+      const existingProofs = (booking.proofs || []).filter((p) => p.type !== type);
+      const updatedProofs = [...existingProofs, newProof];
+      const updateData: Partial<Booking> = {
+        proofs: updatedProofs,
+        ...(type === 'pan' ? { panProof: dataUrl } : { aadhaarProof: dataUrl }),
+      };
+      await api.updateBooking(booking.id, updateData);
+      await load();
+      if (docTarget?.id === booking.id) {
+        setDocTarget({ ...docTarget, ...updateData });
+      }
+      showAlert('Success', `${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof saved.`);
+    } catch (err) {
+      showAlert('Upload error', err instanceof Error ? err.message : 'Could not upload proof');
+    }
+  };
+
+  const deleteCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
+    showAlert('Delete proof', `Remove ${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const updatedProofs = (booking.proofs || []).filter((p) => p.type !== type);
+            const updateData: Partial<Booking> = {
+              proofs: updatedProofs,
+              ...(type === 'pan' ? { panProof: '' } : { aadhaarProof: '' }),
+            };
+            await api.updateBooking(booking.id, updateData);
+            await load();
+            if (docTarget?.id === booking.id) {
+              setDocTarget({ ...docTarget, ...updateData });
+            }
+          } catch (err) {
+            showAlert('Delete error', err instanceof Error ? err.message : 'Could not delete proof');
+          }
+        },
+      },
+    ]);
+  };
+
+  const printCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
+    const proof =
+      (booking.proofs || []).find((p) => p.type === type) ||
+      (type === 'pan' && booking.panProof
+        ? { dataUrl: booking.panProof, name: 'PAN Card' }
+        : type === 'aadhaar' && booking.aadhaarProof
+        ? { dataUrl: booking.aadhaarProof, name: 'Aadhaar Card' }
+        : null);
+
+    if (!proof || !proof.dataUrl) {
+      showAlert('No proof document', `Please upload ${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof first.`);
+      return;
+    }
+
+    try {
+      await printProofDocument(
+        `${type === 'pan' ? 'PAN Card Proof' : 'Aadhaar Card Proof'} - ${booking.buyerName}`,
+        proof.dataUrl,
+        `Customer: ${booking.buyerName} • Unit: ${booking.unitRef || '—'}`
+      );
+    } catch (err) {
+      showAlert('Print error', err instanceof Error ? err.message : 'Could not open print preview');
+    }
+  };
+
   // Receipt Modal Openers
   const openReceiptForBooking = (b: Booking) => {
     const bookingPayments = payments.filter((p) => p.bookingId === b.id);
@@ -421,13 +617,13 @@ export default function SalesScreen(): React.ReactElement {
       bookingId: b.id,
     });
     setRecAmount(String(amt));
-    setRecNo(lastPayment ? receiptNumber(b.unitRef, lastPayment.receiptSerial || 1) : '');
+    setRecNo(lastPayment?.receiptSerial != null ? receiptNumber(lastPayment.receiptSerial) : '');
     setRecBranch(lastPayment?.bankBranch || '');
     setRecMode(lastPayment?.mode || 'bank');
     setRecBank(lastPayment?.bankName || 'State Bank of India');
-    setRecBranch(lastPayment?.bankBranch || '');
     setRecRef(lastPayment?.refNo ? `Ref: ${lastPayment.refNo}` : 'RTGS / NEFT Transfer');
-    setRecDate(lastPayment?.date || todayStr());
+    setRecDate(toDDMMYYYY(lastPayment?.date) || todayDDMMYYYY());
+    setRecChequeDate(toDDMMYYYY(lastPayment?.chequeDate || lastPayment?.date) || todayDDMMYYYY());
   };
 
   const previewReceipt = async () => {
@@ -435,15 +631,23 @@ export default function SalesScreen(): React.ReactElement {
     const amt = Number(recAmount) || 0;
     setRecBusy(true);
     try {
+      let finalSerial = 1;
+      if (recNo.trim()) {
+        finalSerial = parseInt(recNo.trim(), 10) || 1;
+      } else {
+        const serialRes = await api.nextReceiptSerial(activeSiteId || receiptTarget.bookingId || 'project');
+        finalSerial = serialRes.serial;
+      }
       await previewReceiptPdf({
-        date: fmtDate(recDate),
-        receiptNo: recNo.trim() || receiptNumber(receiptTarget.unitRef, (await api.nextReceiptSerial(receiptTarget.bookingId || receiptTarget.customerId!)).serial),
+        date: toDDMMYYYY(recDate),
+        receiptNo: receiptNumber(finalSerial),
         buyerName: receiptTarget.buyerName,
         amount: amt,
         paymentMode: `${recMode.toUpperCase()}${recRef.trim() ? ' - ' + recRef.trim() : ''}`,
         bankName: recBank.trim(),
         bankBranch: recBranch.trim() || '',
-        txDate: fmtDate(recDate),
+        txDate: toDDMMYYYY(recChequeDate || recDate),
+        chequeDate: toDDMMYYYY(recChequeDate || recDate),
       });
       setReceiptTarget(null);
     } catch (e) {
@@ -455,23 +659,34 @@ export default function SalesScreen(): React.ReactElement {
 
   const genDoc = async (kind: 'agreement' | 'deed') => {
     if (!docTarget || !activeSite) return;
-    const b = { ...docTarget, buyerPhone: docPhone.trim() };
+    const b = { ...docTarget, buyerName: docNameGujarati || docTarget.buyerName, buyerPhone: docPhone.trim() };
     setDocBusy(true);
     try {
+      const jointBuyers: JointBuyer[] = hasBuyer2 && b2NameGujarati.trim() ? [{
+        name: b2NameGujarati.trim(),
+        nameEnglish: b2NameEnglish.trim().toUpperCase(),
+        pan: b2Pan.trim(),
+        age: b2Age.trim() || 'પુખ્ત',
+        occupation: b2Occupation.trim(),
+        religion: b2Religion.trim(),
+        address: b2Address.trim() || docAddress.trim(),
+      }] : [];
+
+      const overrides = {
+        buyerName: docNameGujarati.trim() || b.buyerName,
+        buyerNameEnglish: docNameEnglish.trim().toUpperCase(),
+        buyerPan: docPan.trim() || undefined,
+        buyerAge: docAge.trim() || undefined,
+        buyerOccupation: docOccupation.trim() || undefined,
+        buyerReligion: docReligion.trim() || undefined,
+        buyerAddress: docAddress.trim() || undefined,
+        jointBuyers,
+      };
+
       if (kind === 'agreement') {
-        await previewAgreementPdf(b, activeSite, undefined, undefined, {
-          buyerPan: docPan.trim() || undefined,
-          buyerAge: docAge.trim() || undefined,
-          buyerOccupation: docOccupation.trim() || undefined,
-          buyerAddress: docAddress.trim() || undefined,
-        });
+        await previewAgreementPdf(b, activeSite, undefined, undefined, overrides);
       } else {
-        await previewDeedPdf(b, activeSite, undefined, undefined, {
-          buyerPan: docPan.trim() || undefined,
-          buyerAge: docAge.trim() || undefined,
-          buyerOccupation: docOccupation.trim() || undefined,
-          buyerAddress: docAddress.trim() || undefined,
-        });
+        await previewDeedPdf(b, activeSite, undefined, undefined, overrides);
       }
       setDocTarget(null);
     } catch (e) {
@@ -538,11 +753,33 @@ export default function SalesScreen(): React.ReactElement {
   // Filtered customers
   const leads = customers.filter(customer => !bookings.some(b => b.status !== 'cancelled' && isBookingContact(customer, b)));
   const filteredCustomers = leads.filter((cust) => {
+    if (selectedBrokerFilter && selectedBrokerFilter !== 'All') {
+      if (selectedBrokerFilter === '__direct__') {
+        if (cust.brokerId || cust.brokerName || (cust.inquirySource && cust.inquirySource.toLowerCase() === 'broker')) return false;
+      } else {
+        const matchesId = cust.brokerId === selectedBrokerFilter;
+        const matchesName = cust.brokerName?.toLowerCase() === selectedBrokerFilter.toLowerCase() ||
+          cust.sourceDetail?.toLowerCase() === selectedBrokerFilter.toLowerCase();
+        if (!matchesId && !matchesName) return false;
+      }
+    }
     if (!custSearch.trim()) return true;
     const q = custSearch.toLowerCase();
-    return [cust.name, cust.phone, cust.pan, cust.unitRef, cust.address, cust.email,
-      cust.inquirySource, cust.sourceDetail, cust.interest, cust.inquiryStage]
-      .some(value => value?.toLowerCase().includes(q.trim()));
+    return [
+      cust.name,
+      cust.nameGujarati,
+      cust.nameEnglish,
+      cust.phone,
+      cust.pan,
+      cust.unitRef,
+      cust.address,
+      cust.email,
+      cust.inquirySource,
+      cust.sourceDetail,
+      cust.interest,
+      cust.inquiryStage,
+      cust.brokerName,
+    ].some(value => value?.toLowerCase().includes(q.trim()));
   });
 
   return (
@@ -807,11 +1044,48 @@ export default function SalesScreen(): React.ReactElement {
                 <View style={{ flex: 1 }}>
                   {/* Search and Add customer toolbar */}
                   <View style={styles.custToolbar}>
-                    <SalesSearch value={custSearch} onChange={setCustSearch} placeholder="Search name, phone, source, interest…" />
+                    <SalesSearch value={custSearch} onChange={setCustSearch} placeholder="Search name, phone, broker, source…" />
                     <TouchableOpacity style={styles.addCustBtn} onPress={openNewCustomerModal}>
                       <Ionicons name="person-add" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
                       <Text style={styles.addCustBtnText}>Add</Text>
                     </TouchableOpacity>
+                  </View>
+
+                  {/* Broker Filter Chips with Lead counts */}
+                  <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 6 }}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      <TouchableOpacity
+                        style={[styles.modeChip, selectedBrokerFilter === 'All' && styles.modeChipActive]}
+                        onPress={() => setSelectedBrokerFilter('All')}
+                      >
+                        <Text style={[styles.modeText, selectedBrokerFilter === 'All' && styles.modeTextActive]}>
+                          All Leads ({leads.length})
+                        </Text>
+                      </TouchableOpacity>
+                      {brokers.map((b) => {
+                        const count = leads.filter(l => l.brokerId === b.id || l.brokerName?.toLowerCase() === b.name.toLowerCase() || l.sourceDetail?.toLowerCase() === b.name.toLowerCase()).length;
+                        const isSel = selectedBrokerFilter === b.id;
+                        return (
+                          <TouchableOpacity
+                            key={b.id}
+                            style={[styles.modeChip, isSel && styles.modeChipActive]}
+                            onPress={() => setSelectedBrokerFilter(isSel ? 'All' : b.id)}
+                          >
+                            <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
+                              🤝 {b.name} ({count})
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                      <TouchableOpacity
+                        style={[styles.modeChip, selectedBrokerFilter === '__direct__' && styles.modeChipActive]}
+                        onPress={() => setSelectedBrokerFilter(selectedBrokerFilter === '__direct__' ? 'All' : '__direct__')}
+                      >
+                        <Text style={[styles.modeText, selectedBrokerFilter === '__direct__' && styles.modeTextActive]}>
+                          Direct ({leads.filter(l => !l.brokerId && !l.brokerName && (!l.inquirySource || l.inquirySource.toLowerCase() !== 'broker')).length})
+                        </Text>
+                      </TouchableOpacity>
+                    </ScrollView>
                   </View>
 
                   {/* Customer List */}
@@ -848,6 +1122,12 @@ export default function SalesScreen(): React.ReactElement {
                               </Text>
                             </View>
                           </View>
+
+                          {item.brokerName ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Badge label={`🤝 Broker: ${item.brokerName}`} tone="accent" />
+                            </View>
+                          ) : null}
 
                           {[item.inquiryStage,item.inquirySource,item.sourceDetail,item.interest,item.budget?fmtMoney(item.budget):''].some(Boolean) &&
                             <Text style={styles.bMeta}>{[item.inquiryStage,item.inquirySource,item.sourceDetail,item.interest,item.budget?'Budget '+fmtMoney(item.budget):''].filter(Boolean).join(' · ')}</Text>}
@@ -949,6 +1229,10 @@ export default function SalesScreen(): React.ReactElement {
                 <TextInput value={cName} onChangeText={setCName} placeholder="e.g. Ramesh Govindbhai Patel" />
               </Field>
 
+              <Field label="Name in Gujarati / પૂરું નામ ગુજરાતીમાં">
+                <TextInput value={cNameGujarati} onChangeText={setCNameGujarati} placeholder="દા.ત. રમેશભાઈ ગોવિંદભાઈ પટેલ" />
+              </Field>
+
               <View style={styles.formRow}>
                 <View style={{ flex: 1 }}>
                   <Field label="Phone Number" hint={mobileError(cPhone)}>
@@ -994,15 +1278,19 @@ export default function SalesScreen(): React.ReactElement {
               <View style={styles.formRow}>
                 <View style={{ flex: 1 }}>
                   <Field label="Age (Years)">
-                    <TextInput value={cAge} onChangeText={setCAge} placeholder="૪૦" />
+                    <AgeDropdownInput value={cAge} onChange={setCAge} placeholder="૪૦" />
                   </Field>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Field label="Occupation / Trade">
-                    <TextInput value={cOccupation} onChangeText={setCOccupation} placeholder="વેપાર / નોકરી" />
+                    <OccupationInput value={cOccupation} onChange={setCOccupation} />
                   </Field>
                 </View>
               </View>
+
+              <Field label="Religion / ધર્મ">
+                <ReligionDropdownInput value={cReligion} onChange={setCReligion} />
+              </Field>
 
               <Field label="Residential Address">
                 <TextInput
@@ -1013,6 +1301,54 @@ export default function SalesScreen(): React.ReactElement {
               </Field>
 
               {!contactBooking && <>
+                <Field label="Referred by Broker">
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                    <TouchableOpacity
+                      style={[styles.modeChip, !cBrokerId && !cBrokerName && styles.modeChipActive]}
+                      onPress={() => {
+                        setCBrokerId('');
+                        setCBrokerName('');
+                      }}
+                    >
+                      <Text style={[styles.modeText, !cBrokerId && !cBrokerName && styles.modeTextActive]}>
+                        Direct (No Broker)
+                      </Text>
+                    </TouchableOpacity>
+                    {brokers.map((b) => {
+                      const isSel = cBrokerId === b.id || cBrokerName.toLowerCase() === b.name.toLowerCase();
+                      return (
+                        <TouchableOpacity
+                          key={b.id}
+                          style={[styles.modeChip, isSel && styles.modeChipActive]}
+                          onPress={() => {
+                            setCBrokerId(b.id);
+                            setCBrokerName(b.name);
+                            setSource('Broker');
+                            setSourceDetail(b.name);
+                          }}
+                        >
+                          <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
+                            🤝 {b.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    value={cBrokerName}
+                    onChangeText={(text) => {
+                      setCBrokerName(text);
+                      const match = brokers.find((b) => b.name.toLowerCase() === text.trim().toLowerCase());
+                      setCBrokerId(match ? match.id : '');
+                      if (text.trim()) {
+                        setSource('Broker');
+                        setSourceDetail(text.trim());
+                      }
+                    }}
+                    placeholder="Or type custom broker name..."
+                  />
+                </Field>
+
                 {([{label:'Inquiry source',options:['Broker','Advertisement','Newspaper','Referral','Walk-in','Other'],value:source,set:setSource},
                   {label:'Property interest',options:['1 BHK','2 BHK','3 BHK','4+ BHK','Shop','Other'],value:interest,set:setInterest},
                   {label:'Inquiry stage',options:['New','Contacted','Site visit','Negotiating','Converted','Lost'],value:inquiryStage,set:setInquiryStage}]).map(group=>
@@ -1061,15 +1397,23 @@ export default function SalesScreen(): React.ReactElement {
               <View style={styles.formRow}>
                 <View style={{ flex: 1 }}>
                   <Field label="Receipt No.">
-                    <TextInput value={recNo} onChangeText={setRecNo} placeholder="Assigned on preview" />
+                    <TextInput value={recNo} onChangeText={setRecNo} placeholder="Auto (e.g. 01, 02, 101)" />
                   </Field>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Field label="Receipt Date">
-                    <TextInput value={recDate} onChangeText={setRecDate} placeholder="YYYY-MM-DD" />
+                  <Field label="Receipt Date (DD-MM-YYYY)">
+                    <TextInput value={recDate} onChangeText={setRecDate} placeholder="DD-MM-YYYY" />
                   </Field>
                 </View>
               </View>
+
+              <Field label="Cheque / Instrument Date (DD-MM-YYYY)">
+                <TextInput
+                  value={recChequeDate}
+                  onChangeText={setRecChequeDate}
+                  placeholder="DD-MM-YYYY"
+                />
+              </Field>
 
               <Field label="Amount Received (₹)">
                 <TextInput
@@ -1164,15 +1508,23 @@ export default function SalesScreen(): React.ReactElement {
                   </Field>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Field label="Payment Date">
+                  <Field label="Payment Date (DD-MM-YYYY)">
                     <TextInput
                       value={payDate}
                       onChangeText={setPayDate}
-                      placeholder="YYYY-MM-DD"
+                      placeholder="DD-MM-YYYY"
                     />
                   </Field>
                 </View>
               </View>
+
+              <Field label="Cheque / Instrument Date (DD-MM-YYYY)">
+                <TextInput
+                  value={payChequeDate}
+                  onChangeText={setPayChequeDate}
+                  placeholder="DD-MM-YYYY"
+                />
+              </Field>
 
               <Field label="Payment Mode">
                 <View style={styles.modeRow}>
@@ -1248,7 +1600,7 @@ export default function SalesScreen(): React.ReactElement {
       {/* Gujarati Docs modal */}
       <Modal visible={docTarget !== null} transparent animationType="slide" onRequestClose={() => setDocTarget(null)}>
         <View style={[styles.overlay, desktop && desktopOverlay]}>
-          <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '85%' }]}>
+          <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '90%' }]}>
             <View style={styles.sheetHead}>
               <View>
                 <Text style={styles.sheetTitle}>કાનૂની દસ્તાવેજ / Legal Docs</Text>
@@ -1261,43 +1613,258 @@ export default function SalesScreen(): React.ReactElement {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14, paddingBottom: 20 }}>
               <Text style={{ fontSize: 12, color: c.subtext, fontStyle: 'italic' }}>
                 દસ્તાવેજમાં આપમેળે યુનિટ અને ગ્રાહક ડેટા ભરાશે. નીચેની વિગતો જરૂરિયાત મુજબ સંપાદિત કરી શકાય છે:
               </Text>
 
-              <Field label="Mobile number" hint={mobileError(docPhone)}>
-                <TextInput value={docPhone} onChangeText={setDocPhone} keyboardType="phone-pad" placeholder="+91" />
-              </Field>
-              <Field label="PAN No. (પાન નંબર)" hint={panError(docPan)}>
-                <TextInput
-                  value={docPan}
-                  onChangeText={text => setDocPan(text.toUpperCase())}
-                  placeholder="e.g. ABCDE1234F"
-                  autoCapitalize="characters"
-                />
+              {/* Registered Buyer Selector */}
+              <Field label="Select Registered Buyer / ગ્રાહક પસંદ કરો">
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {[
+                    ...(docTarget ? [docTarget.buyerName] : []),
+                    ...customers.map(cu => cu.name),
+                  ].filter((name, idx, arr) => arr.indexOf(name) === idx).slice(0, 8).map((bName) => {
+                    const isSel = docSelectedBuyer === bName || docNameGujarati === bName;
+                    return (
+                      <TouchableOpacity
+                        key={bName}
+                        style={[styles.modeChip, isSel && styles.modeChipActive]}
+                        onPress={() => onSelectDocBuyer(bName)}
+                      >
+                        <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
+                          👤 {bName}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </Field>
 
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Age / ઉંમર (વર્ષ)">
-                    <TextInput value={docAge} onChangeText={setDocAge} placeholder="૪૦" />
-                  </Field>
+              {/* Primary Buyer (૧) */}
+              <View style={{ padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
+                <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
+                  (૧) પ્રથમ વેચાણ લેનાર / Primary Purchaser
+                </Text>
+
+                <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
+                  <TextInput
+                    value={docNameGujarati}
+                    onChangeText={setDocNameGujarati}
+                    placeholder="દા.ત. ફાલ્ગુની અતુલકુમાર પટેલ"
+                  />
+                </Field>
+
+                <Field label="Name in English (CAPITALS)">
+                  <TextInput
+                    value={docNameEnglish}
+                    onChangeText={t => setDocNameEnglish(t.toUpperCase())}
+                    placeholder="e.g. FALGUNI ATULKUMAR PATEL"
+                    autoCapitalize="characters"
+                  />
+                </Field>
+
+                <View style={styles.formRow}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Mobile number" hint={mobileError(docPhone)}>
+                      <TextInput value={docPhone} onChangeText={setDocPhone} keyboardType="phone-pad" placeholder="+91" />
+                    </Field>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="PAN No. (પાન નંબર)" hint={panError(docPan)}>
+                      <TextInput
+                        value={docPan}
+                        onChangeText={text => setDocPan(text.toUpperCase())}
+                        placeholder="e.g. ATOPP7243H"
+                        autoCapitalize="characters"
+                      />
+                    </Field>
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="Occupation / ધંધો">
-                    <OccupationInput value={docOccupation} onChange={setDocOccupation} />
-                  </Field>
+
+                <View style={styles.formRow}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Age / ઉંમર (વર્ષ)">
+                      <AgeDropdownInput value={docAge} onChange={setDocAge} />
+                    </Field>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Occupation / ધંધો">
+                      <OccupationInput value={docOccupation} onChange={setDocOccupation} />
+                    </Field>
+                  </View>
                 </View>
+
+                <Field label="Religion / ધર્મ">
+                  <ReligionDropdownInput value={docReligion} onChange={setDocReligion} />
+                </Field>
+
+                <Field label="Residential Address / રહેવાસી">
+                  <TextInput
+                    value={docAddress}
+                    onChangeText={setDocAddress}
+                    placeholder="દા.ત. સી-૧૫, વૃંદાવન ડુપ્લેક્ષ, કલોલ અમદાવાદ હાઈવે..."
+                  />
+                </Field>
               </View>
 
-              <Field label="Residential Address / રહેવાસી">
-                <TextInput
-                  value={docAddress}
-                  onChangeText={setDocAddress}
-                  placeholder="અમદાવાદ, ગુજરાત"
+              {/* Joint Buyer (૨) Toggle & Form matching screenshot */}
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  borderRadius: 8,
+                  backgroundColor: hasBuyer2 ? c.accentSoft : c.hairline,
+                  marginTop: 4,
+                  gap: 8,
+                }}
+                onPress={() => setHasBuyer2(!hasBuyer2)}
+              >
+                <Ionicons
+                  name={hasBuyer2 ? 'checkbox-outline' : 'square-outline'}
+                  size={20}
+                  color={hasBuyer2 ? c.accent : c.subtext}
                 />
-              </Field>
+                <Text style={{ fontWeight: '700', color: c.text, fontSize: 13 }}>
+                  + Add Joint Buyer (૨) વેચાણ લેનાર (e.g. ATULKUMAR DHARNIDHAR PATEL)
+                </Text>
+              </TouchableOpacity>
+
+              {hasBuyer2 && (
+                <View style={{ gap: 10, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+                  <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
+                    (૨) જોઈન્ટ ખરીદનાર વિગત / Joint Buyer Details
+                  </Text>
+                  <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
+                    <TextInput
+                      value={b2NameGujarati}
+                      onChangeText={setB2NameGujarati}
+                      placeholder="દા.ત. અતુલકુમાર ધરણીધર પટેલ"
+                    />
+                  </Field>
+                  <Field label="Full Name in English (CAPITALS)">
+                    <TextInput
+                      value={b2NameEnglish}
+                      onChangeText={t => setB2NameEnglish(t.toUpperCase())}
+                      placeholder="e.g. ATULKUMAR DHARNIDHAR PATEL"
+                      autoCapitalize="characters"
+                    />
+                  </Field>
+                  <Field label="PAN No. (પાન નંબર)">
+                    <TextInput
+                      value={b2Pan}
+                      onChangeText={t => setB2Pan(t.toUpperCase())}
+                      placeholder="e.g. APPPP3730C"
+                      autoCapitalize="characters"
+                    />
+                  </Field>
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Age / ઉંમર">
+                        <AgeDropdownInput value={b2Age} onChange={setB2Age} />
+                      </Field>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Occupation / ધંધો">
+                        <OccupationInput value={b2Occupation} onChange={setB2Occupation} />
+                      </Field>
+                    </View>
+                  </View>
+                  <Field label="Religion / ધર્મ">
+                    <ReligionDropdownInput value={b2Religion} onChange={setB2Religion} />
+                  </Field>
+                  <Field label="Residential Address (if different)">
+                    <TextInput
+                      value={b2Address}
+                      onChangeText={setB2Address}
+                      placeholder="Leave blank to use main address above"
+                    />
+                  </Field>
+                </View>
+              )}
+
+              {/* Customer Proofs for Sale Agreement & Deed */}
+              <View style={{ marginTop: 6, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
+                <Text style={{ fontWeight: '800', color: c.text, fontSize: 13 }}>
+                  📄 Customer Identity Proofs (Print to attach with Deed)
+                </Text>
+
+                {/* PAN Card Proof */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, borderRadius: 8, backgroundColor: c.cardSolid }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 13, color: c.text }}>PAN Card Proof</Text>
+                    <Text style={{ fontSize: 11, color: (docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? c.success : c.subtext }}>
+                      {(docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? '✓ Attached' : 'Not attached'}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {(docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? (
+                      <>
+                        <Button
+                          title="Print"
+                          small
+                          variant="outline"
+                          icon="print-outline"
+                          onPress={() => docTarget && printCustomerProof(docTarget, 'pan')}
+                        />
+                        <TouchableOpacity
+                          style={styles.trash}
+                          onPress={() => docTarget && deleteCustomerProof(docTarget, 'pan')}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={c.danger} />
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <Button
+                        title="Upload PAN"
+                        small
+                        variant="primary"
+                        icon="cloud-upload-outline"
+                        onPress={() => docTarget && uploadCustomerProof(docTarget, 'pan')}
+                      />
+                    )}
+                  </View>
+                </View>
+
+                {/* Aadhaar Card Proof */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, borderRadius: 8, backgroundColor: c.cardSolid }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 13, color: c.text }}>Aadhaar Card Proof</Text>
+                    <Text style={{ fontSize: 11, color: (docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? c.success : c.subtext }}>
+                      {(docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? '✓ Attached' : 'Not attached'}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {(docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? (
+                      <>
+                        <Button
+                          title="Print"
+                          small
+                          variant="outline"
+                          icon="print-outline"
+                          onPress={() => docTarget && printCustomerProof(docTarget, 'aadhaar')}
+                        />
+                        <TouchableOpacity
+                          style={styles.trash}
+                          onPress={() => docTarget && deleteCustomerProof(docTarget, 'aadhaar')}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={c.danger} />
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <Button
+                        title="Upload Aadhaar"
+                        small
+                        variant="primary"
+                        icon="cloud-upload-outline"
+                        onPress={() => docTarget && uploadCustomerProof(docTarget, 'aadhaar')}
+                      />
+                    )}
+                  </View>
+                </View>
+              </View>
 
               <View style={{ gap: 10, marginTop: 10, marginBottom: 10 }}>
                 <Button

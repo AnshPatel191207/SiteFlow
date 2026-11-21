@@ -82,16 +82,39 @@ export interface StockTx {
   createdAt: string;
 }
 
+export interface ProofDoc {
+  id: string;
+  type: 'pan' | 'aadhaar' | 'other';
+  name: string;
+  dataUrl: string;
+  uploadedAt: string;
+}
+
+export interface JointBuyer {
+  name: string;
+  nameEnglish?: string;
+  pan?: string;
+  age?: string;
+  occupation?: string;
+  religion?: string;
+  address?: string;
+}
+
 export interface Booking {
   customerId?: string;
   id: string;
   siteId: string;
   buyerName: string;
+  buyerNameEnglish?: string;
   buyerPhone: string;
   unitRef: string;
   amount: number;
   tokenAmount: number;
   status: BookingStatus;
+  panProof?: string;
+  aadhaarProof?: string;
+  proofs?: ProofDoc[];
+  jointBuyers?: JointBuyer[];
   createdBy: string;
   collected: number;
   createdAt: string;
@@ -101,6 +124,7 @@ export interface Payment {
   reversed?: boolean;
   receiptDeleted?: boolean;
   receiptSerial?: number;
+  chequeDate?: string;
   id: string;
   siteId: string;
   bookingId: string;
@@ -140,17 +164,26 @@ export interface Customer {
   budget?: number;
   interest?: string;
   inquiryStage?: string;
+  brokerId?: string;
+  brokerName?: string;
   id: string;
   siteId: string;
   name: string;
+  nameGujarati?: string;
+  nameEnglish?: string;
   phone: string;
   email?: string;
   pan?: string;
   age?: string;
   occupation?: string;
+  religion?: string;
   address?: string;
   unitRef?: string;
   notes?: string;
+  panProof?: string;
+  aadhaarProof?: string;
+  proofs?: ProofDoc[];
+  jointBuyers?: JointBuyer[];
   createdAt: string;
   updatedAt?: string;
 }

@@ -162,13 +162,26 @@ export function formatFloorGujarati(floorStr?: string): string {
   return floorStr;
 }
 
+export interface DocBuyerParty {
+  name: string;
+  nameEnglish?: string;
+  pan?: string;
+  age?: string;
+  occupation?: string;
+  religion?: string;
+  address?: string;
+}
+
 export interface DocContextData {
   buyerName: string;
+  buyerNameEnglish?: string;
   buyerPhone: string;
   buyerPan?: string;
   buyerAge?: string;
   buyerOccupation?: string;
+  buyerReligion?: string;
   buyerAddress?: string;
+  jointBuyers?: DocBuyerParty[];
   unitNo: string;
   block: string;
   floor: string;
@@ -205,10 +218,14 @@ export function buildDocContext(
   unitOverride?: FlatShopInventory,
   customPayments?: Payment[],
   customOverrides?: {
+    buyerName?: string;
+    buyerNameEnglish?: string;
     buyerPan?: string;
     buyerAge?: string;
     buyerOccupation?: string;
+    buyerReligion?: string;
     buyerAddress?: string;
+    jointBuyers?: DocBuyerParty[];
   },
 ): DocContextData {
   let unit = unitOverride;
@@ -261,14 +278,18 @@ export function buildDocContext(
   ];
 
   return {
-    buyerName: booking.buyerName || '....................................',
+    buyerName: customOverrides?.buyerName || booking.buyerName || '....................................',
+    buyerNameEnglish: customOverrides?.buyerNameEnglish || booking.buyerNameEnglish || '',
     buyerPhone: booking.buyerPhone || '.............................',
-    buyerPan: customOverrides?.buyerPan || (booking as any).buyerPan || '.............................',
-    buyerAge: customOverrides?.buyerAge || (booking as any).buyerAge || '૪૦',
+    buyerPan: customOverrides?.buyerPan != null ? customOverrides.buyerPan : ((booking as any).buyerPan || ''),
+    buyerAge: customOverrides?.buyerAge != null ? customOverrides.buyerAge : ((booking as any).buyerAge || 'પુખ્ત'),
     buyerOccupation:
-      customOverrides?.buyerOccupation || (booking as any).buyerOccupation || 'વેપાર / નોકરી',
+      customOverrides?.buyerOccupation != null ? customOverrides.buyerOccupation : ((booking as any).buyerOccupation || ''),
+    buyerReligion:
+      customOverrides?.buyerReligion != null ? customOverrides.buyerReligion : ((booking as any).buyerReligion || 'હિન્દુ'),
     buyerAddress:
-      customOverrides?.buyerAddress || (booking as any).buyerAddress || 'અમદાવાદ, ગુજરાત',
+      customOverrides?.buyerAddress != null ? customOverrides.buyerAddress : ((booking as any).buyerAddress || ''),
+    jointBuyers: customOverrides?.jointBuyers || (booking as any).jointBuyers || [],
     unitNo,
     block,
     floor,
@@ -293,6 +314,71 @@ export function buildDocContext(
     yearGuj: toGujaratiDigits(now.getFullYear()),
     payments: customPayments || [],
   };
+}
+
+export function renderBuyerPartyBlock(ctx: DocContextData): string {
+  const buyers: DocBuyerParty[] = [];
+  buyers.push({
+    name: ctx.buyerName,
+    nameEnglish: ctx.buyerNameEnglish,
+    pan: ctx.buyerPan,
+    age: ctx.buyerAge || 'પુખ્ત',
+    occupation: ctx.buyerOccupation || '',
+    religion: ctx.buyerReligion || 'હિન્દુ',
+    address: ctx.buyerAddress,
+  });
+
+  if (ctx.jointBuyers && ctx.jointBuyers.length > 0) {
+    for (const jb of ctx.jointBuyers) {
+      if (jb.name && jb.name.trim()) {
+        buyers.push({
+          name: jb.name,
+          nameEnglish: jb.nameEnglish,
+          pan: jb.pan,
+          age: jb.age || 'પુખ્ત',
+          occupation: jb.occupation || '',
+          religion: jb.religion || 'હિન્દુ',
+          address: jb.address,
+        });
+      }
+    }
+  }
+
+  const gujNum = ['(૧)', '(૨)', '(૩)', '(૪)', '(૫)'];
+  const hasMultiple = buyers.length > 1;
+
+  const buyerHtml = buyers.map((b, idx) => {
+    const numPrefix = hasMultiple ? `<b>${gujNum[idx] || `(${idx + 1})`}</b> ` : `<b>(૧)</b> `;
+    const engName = b.nameEnglish?.trim() ? `<br/><b>(${b.nameEnglish.trim().toUpperCase()})</b>` : '';
+    const panLine = b.pan?.trim()
+      ? `<br/><b>PAN NO. : </b><span class="val-bold">${b.pan.trim()}</span>`
+      : `<br/><b>PAN NO. : </b>.............................`;
+    const ageVal = b.age && !isNaN(Number(b.age)) ? toGujaratiDigits(b.age) : (b.age || 'પુખ્ત');
+    const occVal = b.occupation?.trim() || '.....................';
+    const relVal = b.religion?.trim() || 'હિન્દુ';
+    const detailLine = `<br/>ઉં.વ.આ. <span class="val-bold">${ageVal}</span>, ધંધો : <span class="val-bold">${occVal}</span>, ધર્મ : <span class="val-bold">${relVal}</span>,`;
+    return `<div style="margin-bottom: ${hasMultiple ? '10px' : '4px'};">` +
+      `${numPrefix}<span class="val-bold">${b.name}</span>` +
+      engName +
+      panLine +
+      detailLine +
+      `</div>`;
+  }).join('');
+
+  const commonAddress = ctx.buyerAddress?.trim() || '....................................';
+
+  return `
+    <div class="party-block">
+      <table style="width: 100%; border: none;">
+        <tr>
+          <td style="width: 135px; vertical-align: top; font-weight: 800; border: none; padding: 2px 0;">બીજીતરફવાળા :-<br/>વેચાણ લેનાર</td>
+          <td style="vertical-align: top; border: none; padding: 2px 0;">
+            ${buyerHtml}
+            <div>રહેવાસી : <span class="val-bold">${commonAddress}</span></div>
+          </td>
+        </tr>
+      </table>
+    </div>`;
 }
 
 function renderPaymentRows(ctx: DocContextData): string {
@@ -640,19 +726,7 @@ export function generateSaleDeedHtml(ctx: DocContextData): string {
       “જેમને હવે પછી આ વેચાણ દસ્તાવેજમાં “અમો” “એકતરફવાળા” અથવા “વેચાણ આપનાર” યાને કે “પ્રમોટર” એ રીતે સંબોધવામાં આવશે જે શબ્દના અર્થમાં પ્રમોટર રૂદ્ર ડેવલોપર્સ એ નામની ભાગીદારી પેઢી તથા તેના હાલના તથા વખતો વખતના ભાગીદારો, એસાઈની, એકઝીકયુટરો, સકસેસરો, એડમીનીસ્ટ્રેટરો વિગેરે તમામનો સમાવેશ થાય છે.”
     </p>
 
-    <div class="party-block">
-      <table style="width: 100%; border: none;">
-        <tr>
-          <td style="width: 135px; vertical-align: top; font-weight: 800; border: none; padding: 2px 0;">બીજીતરફવાળા :-<br/>વેચાણ લેનાર</td>
-          <td style="vertical-align: top; border: none; padding: 2px 0;">
-            <span class="val-bold">${ctx.buyerName}</span><br/>
-            <b>PAN NO. : </b><span class="val-bold">${ctx.buyerPan || '.............................'}</span><br/>
-            ઉ.વ.આ. <span class="val-bold">${toGujaratiDigits(ctx.buyerAge || '૪૦')}</span>, ધંધો : <span class="val-bold">${ctx.buyerOccupation || 'વેપાર / નોકરી'}</span>, ધર્મ : હિન્દુ,<br/>
-            રહેવાસી : <span class="val-bold">${ctx.buyerAddress || '....................................'}</span>
-          </td>
-        </tr>
-      </table>
-    </div>
+    ${renderBuyerPartyBlock(ctx)}
     <p class="p-legal">
       “જેમને હવે પછી આ વેચાણ દસ્તાવેજમાં “તમો” “બીજીતરફવાળા” અથવા “વેચાણ લેનાર” યાને કે “એલોટી” એ રીતે સંબોધવામાં આવશે જે શબ્દના અર્થમાં તમો વેચાણ લેનાર બીજીતરફવાળા એલોટીનો તથા તમારા વંશ, વાલી, વારસો, એસાઈની, એકઝીકયુટરો, સકસેસરો, એડમીનીસ્ટ્રેટરો વિગેરે તમામનો તમામ રીતે સમાવેશ થાય છે.”
     </p>
@@ -1096,19 +1170,7 @@ export function generateBanakhatHtml(ctx: DocContextData): string {
   <div class="doc-page">
     <div class="page-num">((... ૨ ...))</div>
     <div class="page-content">
-    <div class="party-block">
-      <table style="width: 100%; border: none;">
-        <tr>
-          <td style="width: 135px; vertical-align: top; font-weight: 800; border: none; padding: 2px 0;">બીજીતરફવાળા :-<br/>વેચાણ લેનાર</td>
-          <td style="vertical-align: top; border: none; padding: 2px 0;">
-            <span class="val-bold">${ctx.buyerName}</span><br/>
-            <b>PAN NO. : </b><span class="val-bold">${ctx.buyerPan || '.............................'}</span><br/>
-            ઉ.વ.આ. <span class="val-bold">${toGujaratiDigits(ctx.buyerAge || '૪૦')}</span>, ધંધો : <span class="val-bold">${ctx.buyerOccupation || 'વેપાર / નોકરી'}</span>, ધર્મ : હિન્દુ,<br/>
-            રહેવાસી : <span class="val-bold">${ctx.buyerAddress || '....................................'}</span>
-          </td>
-        </tr>
-      </table>
-    </div>
+    ${renderBuyerPartyBlock(ctx)}
     <p class="p-legal">
       "જેમને હવે પછી આ બાનાખતના કરારમાં બીજીતરફવાળા અને/અગર વેચાણ લેનાર અને/અગર એલોટી એ રીતે સંબોધવામાં આવશે જે શબ્દનાં અર્થમાં બીજીતરફવાળા તથા તેના હાલના તથા વખતો વખતનાં વંશ, વાલી, વારસો, સકસેસર્સ, એડમીનીસ્ટ્રેટર્સ, એસાઈની વિગેરે તમામનો સમાવેશ થયેલો ગણવાનો છે."
     </p>
