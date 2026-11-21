@@ -191,9 +191,9 @@ export default function SalesScreen(): React.ReactElement {
     setDocPhone(b.buyerPhone || contact?.phone || '');
     setDocPan(contact?.pan || (b as any).buyerPan || '');
     setDocAge(contact?.age || (b as any).buyerAge || 'પુખ્ત');
-    setDocOccupation(contact?.occupation || (b as any).buyerOccupation || '');
+    setDocOccupation('');
     setDocReligion(contact?.religion || (b as any).buyerReligion || 'હિન્દુ');
-    setDocAddress(contact?.address || (b as any).buyerAddress || '');
+    setDocAddress('');
 
     const jb = (b.jointBuyers && b.jointBuyers[0]) || (contact?.jointBuyers && contact?.jointBuyers[0]);
     if (jb) {

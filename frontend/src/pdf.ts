@@ -215,7 +215,7 @@ export async function previewInvoicePdf(
   const numAmt = payment?.amount || invoice.total || booking.amount || 0;
   const receiptData: ReceiptData = {
     date: fmtDate(invoice.date || todayStr()),
-    receiptNo: invoice.number || `SAN-REC-${booking.unitRef || Date.now()}`,
+    receiptNo: invoice.number || receiptNumber(payment?.receiptSerial || 1),
     buyerName: booking.buyerName,
     amount: numAmt,
     amountWords: invoice.amountInWords || amountInWords(numAmt),
