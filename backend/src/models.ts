@@ -194,6 +194,7 @@ export interface IBooking extends Document {
   panProof?: string;
   aadhaarProof?: string;
   proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
+  jointBuyers?: { name: string; nameGujarati?: string; nameEnglish?: string; pan?: string; age?: string; occupation?: string; religion?: string; address?: string }[];
   createdBy: Types.ObjectId;
 }
 const bookingSchema = new Schema<IBooking>(
@@ -208,6 +209,7 @@ const bookingSchema = new Schema<IBooking>(
     panProof: { type: String, default: '' },
     aadhaarProof: { type: String, default: '' },
     proofs: { type: [Schema.Types.Mixed], default: [] },
+    jointBuyers: { type: [Schema.Types.Mixed], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   opts,
@@ -337,6 +339,7 @@ export interface ICustomer extends Document {
   siteId: Types.ObjectId;
   name: string;
   nameGujarati?: string;
+  nameEnglish?: string;
   phone: string;
   email?: string;
   pan?: string;
@@ -356,7 +359,7 @@ export interface ICustomer extends Document {
   panProof?: string;
   aadhaarProof?: string;
   proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
-  jointBuyers?: { name: string; nameGujarati?: string; pan?: string; age?: string; occupation?: string; religion?: string; address?: string }[];
+  jointBuyers?: { name: string; nameGujarati?: string; nameEnglish?: string; pan?: string; age?: string; occupation?: string; religion?: string; address?: string }[];
   status?: string;
 }
 const customerSchema = new Schema<ICustomer>(
@@ -364,6 +367,7 @@ const customerSchema = new Schema<ICustomer>(
     siteId: { type: Schema.Types.ObjectId, ref: 'Site', required: true, index: true },
     name: { type: String, required: true },
     nameGujarati: { type: String, default: '' },
+    nameEnglish: { type: String, default: '' },
     phone: { type: String, default: '' },
     email: { type: String, default: '' },
     pan: { type: String, default: '' },

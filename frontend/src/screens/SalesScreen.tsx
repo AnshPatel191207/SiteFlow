@@ -4,6 +4,7 @@ import type { RootTabParamList } from '../navigationRef';
 import { OccupationInput } from '../components/OccupationInput';
 import { AgeDropdownInput } from '../components/AgeDropdownInput';
 import { ReligionDropdownInput } from '../components/ReligionDropdownInput';
+import { BankDropdownInput } from '../components/BankDropdownInput';
 import { File as ExpoFile } from 'expo-file-system';
 import { showAlert } from '../alerts';
 import { useDesktopLayout, desktopDialog, desktopOverlay } from '../layout';
@@ -131,9 +132,9 @@ export default function SalesScreen(): React.ReactElement {
   const [recAmount, setRecAmount] = useState('500000');
   const [recNo, setRecNo] = useState('');
   const [recMode, setRecMode] = useState<PaymentMode>('bank');
-  const [recBank, setRecBank] = useState('State Bank of India');
+  const [recBank, setRecBank] = useState('');
   const [recBranch, setRecBranch] = useState('');
-  const [recRef, setRecRef] = useState('RTGS / Cheque Payment');
+  const [recRef, setRecRef] = useState('');
   const [recDate, setRecDate] = useState(todayDDMMYYYY());
   const [recChequeDate, setRecChequeDate] = useState(todayDDMMYYYY());
   const [recBusy, setRecBusy] = useState(false);
@@ -146,6 +147,8 @@ export default function SalesScreen(): React.ReactElement {
   const [editingCustId, setEditingCustId] = useState<string | null>(null);
   const [cName, setCName] = useState('');
   const [cNameGujarati, setCNameGujarati] = useState('');
+  const [cBuyer2Name, setCBuyer2Name] = useState('');
+  const [cBuyer3Name, setCBuyer3Name] = useState('');
   const [cPhone, setCPhone] = useState('');
   const [cEmail, setCEmail] = useState('');
   const [cPan, setCPan] = useState('');
@@ -488,6 +491,8 @@ export default function SalesScreen(): React.ReactElement {
       setEditingCustId(null);
       setCName('');
       setCNameGujarati('');
+      setCBuyer2Name('');
+      setCBuyer3Name('');
       setCPhone('');
       setCEmail('');
       setCPan('');
@@ -509,6 +514,8 @@ export default function SalesScreen(): React.ReactElement {
       setEditingCustId(c.id);
       setCName(c.name);
       setCNameGujarati(c.nameGujarati || '');
+      setCBuyer2Name(c.jointBuyers?.[0]?.name || '');
+      setCBuyer3Name(c.jointBuyers?.[1]?.name || '');
       setCPhone(c.phone || '');
       setCEmail(c.email || '');
       setCPan(c.pan || '');
@@ -531,6 +538,20 @@ export default function SalesScreen(): React.ReactElement {
       }
       setCustBusy(true);
       try {
+        const existingJoints = (contactBooking?.jointBuyers || (editingCustId ? customers.find(c => c.id === editingCustId)?.jointBuyers : [])) || [];
+        const jointBuyersList: any[] = [];
+        if (cBuyer2Name.trim()) {
+          jointBuyersList.push({
+            ...(existingJoints[0] || {}),
+            name: cBuyer2Name.trim(),
+          });
+        }
+        if (cBuyer3Name.trim()) {
+          jointBuyersList.push({
+            ...(existingJoints[1] || {}),
+            name: cBuyer3Name.trim(),
+          });
+        }
         const details = {
           name: cName.trim(),
           nameGujarati: cNameGujarati.trim(),
@@ -545,6 +566,7 @@ export default function SalesScreen(): React.ReactElement {
           unitRef: cUnit.trim(),
           brokerId: cBrokerId,
           brokerName: cBrokerName,
+          jointBuyers: jointBuyersList,
           ...(contactBooking ? {} : { inquirySource: source, sourceDetail: sourceDetail.trim(), budget: Number(budget.replace(/,/g, '')), interest, inquiryStage }),
         };
         if (details.budget !== undefined && (!Number.isFinite(details.budget) || details.budget < 0)) throw new Error('Enter a valid expected budget.');
@@ -683,8 +705,15 @@ export default function SalesScreen(): React.ReactElement {
       const bookingPayments = payments.filter((p) => p.bookingId === b.id);
       const lastPayment = bookingPayments.find(p => !p.reversed && !p.receiptDeleted);
       const amt = lastPayment ? lastPayment.amount : (b.collected > 0 ? b.collected : (b.tokenAmount > 0 ? b.tokenAmount : b.amount));
+      const contact = customers.find(c => isBookingContact(c, b));
+      const jointNames = (b.jointBuyers && b.jointBuyers.length > 0)
+        ? b.jointBuyers.map(j => j.name)
+        : (contact?.jointBuyers ? contact.jointBuyers.map(j => j.name) : []);
+      const allNames = [b.buyerName, ...jointNames].filter(Boolean);
+      const displayName = allNames.length > 0 ? allNames.join(' / ') : b.buyerName;
+
       setReceiptTarget({
-        buyerName: b.buyerName,
+        buyerName: displayName,
         unitRef: b.unitRef,
         amount: amt,
         bookingId: b.id,
@@ -693,8 +722,8 @@ export default function SalesScreen(): React.ReactElement {
       setRecNo(lastPayment?.receiptSerial != null ? receiptNumber(lastPayment.receiptSerial) : '');
       setRecBranch(lastPayment?.bankBranch || '');
       setRecMode(lastPayment?.mode || 'bank');
-      setRecBank(lastPayment?.bankName || 'State Bank of India');
-      setRecRef(lastPayment?.refNo ? `Ref: ${lastPayment.refNo}` : 'RTGS / NEFT Transfer');
+      setRecBank(lastPayment?.bankName || '');
+      setRecRef(lastPayment?.refNo ? `Ref: ${lastPayment.refNo}` : '');
       setRecDate(toDDMMYYYY(lastPayment?.date) || todayDDMMYYYY());
       setRecChequeDate(toDDMMYYYY(lastPayment?.chequeDate || lastPayment?.date) || todayDDMMYYYY());
     };
@@ -716,7 +745,7 @@ export default function SalesScreen(): React.ReactElement {
           receiptNo: receiptNumber(finalSerial),
           buyerName: receiptTarget.buyerName,
           amount: amt,
-          paymentMode: `${recMode.toUpperCase()}${recRef.trim() ? ' - ' + recRef.trim() : ''}`,
+          paymentMode: recRef.trim() || '',
           bankName: recBank.trim(),
           bankBranch: recBranch.trim() || '',
           txDate: toDDMMYYYY(recChequeDate || recDate),
@@ -985,7 +1014,11 @@ export default function SalesScreen(): React.ReactElement {
                                   if (i === 0) {
                                     const customer = customers.find(c => isBookingContact(c, item));
                                     if (customer) openEditCustomerModal(customer); else openNewCustomerModal();
-                                    setContactBooking(item); setCName(item.buyerName); setCPhone(item.buyerPhone); setCUnit(item.unitRef); return;
+                                    setContactBooking(item); setCName(item.buyerName); setCPhone(item.buyerPhone); setCUnit(item.unitRef);
+                                    const jb1 = item.jointBuyers?.[0]?.name || customer?.jointBuyers?.[0]?.name || '';
+                                    const jb2 = item.jointBuyers?.[1]?.name || customer?.jointBuyers?.[1]?.name || '';
+                                    setCBuyer2Name(jb1); setCBuyer3Name(jb2);
+                                    return;
                                   }
                                   if (!item.buyerPhone || mobileError(item.buyerPhone)) { showAlert('Mobile number needed', 'Edit the buyer to enter a valid mobile number.'); return }
                                   const number = '91' + item.buyerPhone.replace(/\D/g, '').slice(-10);
@@ -1312,12 +1345,28 @@ export default function SalesScreen(): React.ReactElement {
               </Text>
 
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
-                <Field label="Full Name *">
+                <Field label="Full Name / 1st Buyer Name *">
                   <TextInput value={cName} onChangeText={setCName} placeholder="e.g. Ramesh Govindbhai Patel" />
                 </Field>
 
                 <Field label="Name in Gujarati / પૂરું નામ ગુજરાતીમાં">
                   <TextInput value={cNameGujarati} onChangeText={setCNameGujarati} placeholder="દા.ત. રમેશભાઈ ગોવિંદભાઈ પટેલ" />
+                </Field>
+
+                <Field label="2nd Buyer Name (બીજા ખરીદનારનું નામ)">
+                  <TextInput
+                    value={cBuyer2Name}
+                    onChangeText={setCBuyer2Name}
+                    placeholder="e.g. Falguni Atulkumar Patel (Optional)"
+                  />
+                </Field>
+
+                <Field label="3rd Buyer Name (ત્રીજા ખરીદનારનું નામ)">
+                  <TextInput
+                    value={cBuyer3Name}
+                    onChangeText={setCBuyer3Name}
+                    placeholder="e.g. Atul Dharanidhar Patel (Optional)"
+                  />
                 </Field>
 
                 <View style={styles.formRow}>
@@ -1511,27 +1560,11 @@ export default function SalesScreen(): React.ReactElement {
                   />
                 </Field>
 
-                <Field label="Payment Mode">
-                  <View style={styles.modeRow}>
-                    {MODES.map((m) => (
-                      <TouchableOpacity
-                        key={m}
-                        style={[styles.modeChip, recMode === m && styles.modeChipActive]}
-                        onPress={() => setRecMode(m)}
-                      >
-                        <Text style={[styles.modeText, recMode === m && styles.modeTextActive]}>
-                          {m.toUpperCase()}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </Field>
-
                 <Field label="Bank Name">
-                  <TextInput
+                  <BankDropdownInput
                     value={recBank}
-                    onChangeText={setRecBank}
-                    placeholder="State Bank of India / HDFC Bank"
+                    onChange={setRecBank}
+                    placeholder="Select or enter bank name..."
                   />
                 </Field>
 

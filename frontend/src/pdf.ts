@@ -127,6 +127,8 @@ export function generateReceiptHtml(data: ReceiptData): string {
   const finalWords = amountWords || (numAmt > 0 ? amountInWords(numAmt) : '');
 
   const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const namesFontSize = buyerName.length > 70 ? 13 : buyerName.length > 45 ? 15 : 18;
+  const namesLineHeight = buyerName.length > 70 ? 36 : buyerName.length > 45 ? 40 : 47;
   // Positions are in the original letterhead's 1200 × 777 coordinate space.
   const field = (x: number, baseline: number, width: number, value: string) =>
     `<div class="field" style="left:${x}px;top:${baseline - 23}px;width:${width}px;font-size:${Math.min(18, width / Math.max(value.length, 1) * 1.65)}px">${escape(value)}</div>`;
@@ -135,12 +137,12 @@ export function generateReceiptHtml(data: ReceiptData): string {
     body{font:18px Arial,sans-serif;color:#211e20}.sheet{width:8.5in;height:5.5in;overflow:hidden}
     .paper{position:relative;width:1200px;height:776.47px;transform:scale(.68);transform-origin:0 0}
     img{position:absolute;width:100%;height:100%}.field{position:absolute;line-height:23px;white-space:nowrap}
-    .names{position:absolute;left:201px;top:318px;width:898px;line-height:47px;overflow-wrap:anywhere}
+    .names{position:absolute;left:201px;top:318px;width:898px;overflow-wrap:anywhere}
     .names:before{content:'';float:left;width:333px;height:46px}
     .branch{position:absolute;left:200px;top:557px;font-size:17px}
     </style></head><body><div class="sheet"><div class="paper"><img alt="" src="${receiptArtwork}">
     ${field(261,306,168,date)}${field(898,306,200,receiptNo)}
-    <div class="names" style="font-size:${Math.min(18, 1750 / Math.max(1,buyerName.length))}px">${escape(buyerName)}</div>
+    <div class="names" style="font-size:${namesFontSize}px;line-height:${namesLineHeight}px">${escape(buyerName)}</div>
     ${field(381,448,716,finalWords)}${field(530,500,567,paymentMode)}
     ${field(315,547,598,bankName)}${field(978,547,120,effectiveChequeDate)}
     <span class="branch">Bank branch :</span>${field(315,577,494,bankBranch)}
@@ -187,10 +189,13 @@ export async function previewPaymentReceiptPdf(
     ? `${payment.mode.toUpperCase()}${payment.refNo ? ' / Ref: ' + payment.refNo : (payment.note ? ' - ' + payment.note : '')}`
     : 'Cheque / Draft / RTGS / IMPS';
 
+  const allNames = [booking.buyerName, ...(booking.jointBuyers || []).map((j) => j.name)].filter(Boolean);
+  const buyerDisplayName = allNames.length > 0 ? allNames.join(' / ') : booking.buyerName;
+
   const receiptData: ReceiptData = {
     date: toDDMMYYYY(payment.date || todayStr()),
     receiptNo: recNo,
-    buyerName: booking.buyerName,
+    buyerName: buyerDisplayName,
     amount: numAmt,
     amountWords: amountInWords(numAmt),
     paymentMode: modeDisplay,
@@ -213,10 +218,13 @@ export async function previewInvoicePdf(
   customOverrides?: Partial<ReceiptData>,
 ): Promise<void> {
   const numAmt = payment?.amount || invoice.total || booking.amount || 0;
+  const allNames = [booking.buyerName, ...(booking.jointBuyers || []).map((j) => j.name)].filter(Boolean);
+  const buyerDisplayName = allNames.length > 0 ? allNames.join(' / ') : booking.buyerName;
+
   const receiptData: ReceiptData = {
     date: fmtDate(invoice.date || todayStr()),
     receiptNo: invoice.number || receiptNumber(payment?.receiptSerial || 1),
-    buyerName: booking.buyerName,
+    buyerName: buyerDisplayName,
     amount: numAmt,
     amountWords: invoice.amountInWords || amountInWords(numAmt),
     paymentMode: payment?.mode

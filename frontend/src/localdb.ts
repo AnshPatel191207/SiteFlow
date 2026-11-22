@@ -989,24 +989,38 @@ export async function dispatch(input: {
       customer = linkBookingCustomer(database, contactBooking);
       contactBooking.buyerName=String(body.name).trim();
       contactBooking.buyerPhone=String(body.phone || '').trim();
+      if ((body as any).jointBuyers !== undefined) contactBooking.jointBuyers = (body as any).jointBuyers;
+      if ((body as any).unitRef !== undefined) contactBooking.unitRef = String((body as any).unitRef).trim();
+      if ((body as any).panProof !== undefined) contactBooking.panProof = (body as any).panProof;
+      if ((body as any).aadhaarProof !== undefined) contactBooking.aadhaarProof = (body as any).aadhaarProof;
+      if ((body as any).proofs !== undefined) contactBooking.proofs = (body as any).proofs;
     }
     if (!customer) throw new ApiError(404, 'Customer not found');
     if (body.name !== undefined) customer.name = String(body.name).trim();
+    if (body.nameGujarati !== undefined) customer.nameGujarati = String(body.nameGujarati).trim();
+    if (body.nameEnglish !== undefined) customer.nameEnglish = String(body.nameEnglish).trim();
     if (body.phone !== undefined) customer.phone = String(body.phone).trim();
     if (body.email !== undefined) customer.email = String(body.email).trim() || undefined;
     if (body.pan !== undefined) customer.pan = String(body.pan).trim().toUpperCase() || undefined;
     if (body.age !== undefined) customer.age = String(body.age).trim() || undefined;
     if (body.occupation !== undefined) customer.occupation = String(body.occupation).trim() || undefined;
+    if (body.religion !== undefined) customer.religion = String(body.religion).trim() || undefined;
     if (body.address !== undefined) customer.address = String(body.address).trim() || undefined;
     if (body.unitRef !== undefined) customer.unitRef = String(body.unitRef).trim() || undefined;
     if (body.notes !== undefined) customer.notes = String(body.notes).trim() || undefined;
+    if (body.brokerId !== undefined) customer.brokerId = body.brokerId ? String(body.brokerId) : undefined;
+    if (body.brokerName !== undefined) customer.brokerName = body.brokerName ? String(body.brokerName) : undefined;
+    if ((body as any).jointBuyers !== undefined) customer.jointBuyers = (body as any).jointBuyers;
+    if ((body as any).panProof !== undefined) customer.panProof = (body as any).panProof;
+    if ((body as any).aadhaarProof !== undefined) customer.aadhaarProof = (body as any).aadhaarProof;
+    if ((body as any).proofs !== undefined) customer.proofs = (body as any).proofs;
     for (const key of ['inquirySource','sourceDetail','interest','inquiryStage'] as const) {
       if (body[key] !== undefined) customer[key]=String(body[key]).trim();
     }
     if (body.budget !== undefined) customer.budget=Number(body.budget)||0;
     customer.updatedAt = new Date().toISOString();
     await saveDb();
-    return { customer };
+    return { customer, booking: contactBooking ? bookingWithCollected(database, contactBooking) : undefined };
   }
 
   if (customerIdMatch && input.method === 'DELETE') {

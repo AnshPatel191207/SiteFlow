@@ -664,6 +664,91 @@ r.patch('/bookings/:id', requireAuth, requireRole('owner', 'office'), async (req
   }
 });
 
+r.patch('/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) {
+      res.status(404).json({ error: 'Booking not found' });
+      return;
+    }
+    const {
+      name,
+      nameGujarati,
+      nameEnglish,
+      phone,
+      email,
+      pan,
+      age,
+      occupation,
+      religion,
+      address,
+      unitRef,
+      notes,
+      brokerId,
+      brokerName,
+      jointBuyers,
+      panProof,
+      aadhaarProof,
+      proofs,
+    } = req.body;
+
+    if (name !== undefined) booking.buyerName = String(name).trim();
+    if (phone !== undefined) booking.buyerPhone = String(phone).trim();
+    if (unitRef !== undefined) booking.unitRef = String(unitRef).trim();
+    if (jointBuyers !== undefined) (booking as any).jointBuyers = jointBuyers;
+    if (panProof !== undefined) booking.panProof = panProof;
+    if (aadhaarProof !== undefined) booking.aadhaarProof = aadhaarProof;
+    if (proofs !== undefined) booking.proofs = proofs;
+    await booking.save();
+
+    let customer = await Customer.findOne({
+      siteId: booking.siteId,
+      $or: [
+        { unitRef: booking.unitRef },
+        { name: booking.buyerName },
+        { phone: booking.buyerPhone },
+      ],
+    });
+    if (!customer) {
+      customer = new Customer({
+        siteId: booking.siteId,
+        name: booking.buyerName,
+        phone: booking.buyerPhone,
+        unitRef: booking.unitRef,
+      });
+    }
+    if (name !== undefined) customer.name = String(name).trim();
+    if (nameGujarati !== undefined) customer.nameGujarati = String(nameGujarati).trim();
+    if (nameEnglish !== undefined) customer.nameEnglish = String(nameEnglish).trim();
+    if (phone !== undefined) customer.phone = String(phone).trim();
+    if (email !== undefined) customer.email = String(email).trim();
+    if (pan !== undefined) customer.pan = String(pan).trim().toUpperCase();
+    if (age !== undefined) customer.age = String(age).trim();
+    if (occupation !== undefined) customer.occupation = String(occupation).trim();
+    if (religion !== undefined) customer.religion = String(religion).trim();
+    if (address !== undefined) customer.address = String(address).trim();
+    if (unitRef !== undefined) customer.unitRef = String(unitRef).trim();
+    if (notes !== undefined) customer.notes = String(notes).trim();
+    if (brokerId !== undefined) customer.brokerId = brokerId;
+    if (brokerName !== undefined) customer.brokerName = brokerName;
+    if (jointBuyers !== undefined) customer.jointBuyers = jointBuyers;
+    if (panProof !== undefined) customer.panProof = panProof;
+    if (aadhaarProof !== undefined) customer.aadhaarProof = aadhaarProof;
+    if (proofs !== undefined) customer.proofs = proofs;
+    customer.status = 'booked';
+    await customer.save();
+
+    const payments = await Payment.find({ bookingId: booking._id });
+    const collected = payments.reduce((sum, p) => sum + (p.reversed ? 0 : p.amount), 0);
+    res.json({
+      booking: toBookingDto(booking, collected),
+      customer: toCustomerDto(customer),
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 r.delete('/bookings/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const booking = await Booking.findById(req.params.id);
