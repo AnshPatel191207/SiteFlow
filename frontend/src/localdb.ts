@@ -992,12 +992,15 @@ export async function dispatch(input: {
     if (contactBooking) {
       customer = linkBookingCustomer(database, contactBooking);
       contactBooking.buyerName=String(body.name).trim();
+      if ((body as any).nameEnglish !== undefined) contactBooking.buyerNameEnglish = String((body as any).nameEnglish).trim();
       contactBooking.buyerPhone=String(body.phone || '').trim();
       if ((body as any).jointBuyers !== undefined) contactBooking.jointBuyers = (body as any).jointBuyers;
       if ((body as any).unitRef !== undefined) contactBooking.unitRef = String((body as any).unitRef).trim();
       if ((body as any).panProof !== undefined) contactBooking.panProof = (body as any).panProof;
       if ((body as any).aadhaarProof !== undefined) contactBooking.aadhaarProof = (body as any).aadhaarProof;
       if ((body as any).proofs !== undefined) contactBooking.proofs = (body as any).proofs;
+      if ((body as any).agreementNo !== undefined) (contactBooking as any).agreementNo = String((body as any).agreementNo).trim();
+      if ((body as any).agreementDate !== undefined) (contactBooking as any).agreementDate = String((body as any).agreementDate).trim();
     }
     if (!customer) throw new ApiError(404, 'Customer not found');
     if (body.name !== undefined) customer.name = String(body.name).trim();
@@ -1018,6 +1021,8 @@ export async function dispatch(input: {
     if ((body as any).panProof !== undefined) customer.panProof = (body as any).panProof;
     if ((body as any).aadhaarProof !== undefined) customer.aadhaarProof = (body as any).aadhaarProof;
     if ((body as any).proofs !== undefined) customer.proofs = (body as any).proofs;
+    if ((body as any).agreementNo !== undefined) (customer as any).agreementNo = String((body as any).agreementNo).trim();
+    if ((body as any).agreementDate !== undefined) (customer as any).agreementDate = String((body as any).agreementDate).trim();
     for (const key of ['inquirySource','sourceDetail','interest','inquiryStage'] as const) {
       if (body[key] !== undefined) customer[key]=String(body[key]).trim();
     }

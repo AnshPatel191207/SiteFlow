@@ -591,6 +591,8 @@ const toBookingDto = (b: any, collected = 0) => ({
   aadhaarProof: b.aadhaarProof || '',
   proofs: b.proofs || [],
   jointBuyers: b.jointBuyers || [],
+  agreementNo: b.agreementNo || '',
+  agreementDate: b.agreementDate || '',
   collected,
   createdAt: b.createdAt?.toISOString?.() || new Date().toISOString(),
   updatedAt: b.updatedAt?.toISOString?.() || new Date().toISOString(),
@@ -690,15 +692,20 @@ const handleBookingContactUpdate = async (req: Request, res: Response): Promise<
       panProof,
       aadhaarProof,
       proofs,
+      agreementNo,
+      agreementDate,
     } = req.body;
 
     if (name !== undefined) booking.buyerName = String(name).trim();
+    if (nameEnglish !== undefined) (booking as any).buyerNameEnglish = String(nameEnglish).trim();
     if (phone !== undefined) booking.buyerPhone = String(phone).trim();
     if (unitRef !== undefined) booking.unitRef = String(unitRef).trim();
     if (jointBuyers !== undefined) (booking as any).jointBuyers = jointBuyers;
     if (panProof !== undefined) booking.panProof = panProof;
     if (aadhaarProof !== undefined) booking.aadhaarProof = aadhaarProof;
     if (proofs !== undefined) booking.proofs = proofs;
+    if (agreementNo !== undefined) (booking as any).agreementNo = String(agreementNo).trim();
+    if (agreementDate !== undefined) (booking as any).agreementDate = String(agreementDate).trim();
     await booking.save();
 
     let customer = await Customer.findOne({
@@ -735,6 +742,8 @@ const handleBookingContactUpdate = async (req: Request, res: Response): Promise<
     if (panProof !== undefined) customer.panProof = panProof;
     if (aadhaarProof !== undefined) customer.aadhaarProof = aadhaarProof;
     if (proofs !== undefined) customer.proofs = proofs;
+    if (agreementNo !== undefined) (customer as any).agreementNo = String(agreementNo).trim();
+    if (agreementDate !== undefined) (customer as any).agreementDate = String(agreementDate).trim();
     customer.status = 'booked';
     await customer.save();
 
@@ -994,6 +1003,8 @@ const toCustomerDto = (c: any) => ({
   aadhaarProof: c.aadhaarProof || '',
   proofs: c.proofs || [],
   jointBuyers: c.jointBuyers || [],
+  agreementNo: c.agreementNo || '',
+  agreementDate: c.agreementDate || '',
   status: c.status || 'lead',
   createdAt: c.createdAt?.toISOString?.() || new Date().toISOString(),
   updatedAt: c.updatedAt?.toISOString?.() || new Date().toISOString(),

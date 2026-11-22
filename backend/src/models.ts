@@ -195,6 +195,8 @@ export interface IBooking extends Document {
   aadhaarProof?: string;
   proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
   jointBuyers?: { name: string; nameGujarati?: string; nameEnglish?: string; pan?: string; age?: string; occupation?: string; religion?: string; address?: string }[];
+  agreementNo?: string;
+  agreementDate?: string;
   createdBy: Types.ObjectId;
 }
 const bookingSchema = new Schema<IBooking>(
@@ -210,6 +212,8 @@ const bookingSchema = new Schema<IBooking>(
     aadhaarProof: { type: String, default: '' },
     proofs: { type: [Schema.Types.Mixed], default: [] },
     jointBuyers: { type: [Schema.Types.Mixed], default: [] },
+    agreementNo: { type: String, default: '' },
+    agreementDate: { type: String, default: '' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   opts,
@@ -360,6 +364,8 @@ export interface ICustomer extends Document {
   aadhaarProof?: string;
   proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
   jointBuyers?: { name: string; nameGujarati?: string; nameEnglish?: string; pan?: string; age?: string; occupation?: string; religion?: string; address?: string }[];
+  agreementNo?: string;
+  agreementDate?: string;
   status?: string;
 }
 const customerSchema = new Schema<ICustomer>(
@@ -388,6 +394,8 @@ const customerSchema = new Schema<ICustomer>(
     aadhaarProof: { type: String, default: '' },
     proofs: { type: [Schema.Types.Mixed], default: [] },
     jointBuyers: { type: [Schema.Types.Mixed], default: [] },
+    agreementNo: { type: String, default: '' },
+    agreementDate: { type: String, default: '' },
     status: { type: String, default: 'lead' },
   },
   opts,

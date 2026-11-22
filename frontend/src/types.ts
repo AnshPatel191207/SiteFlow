@@ -115,6 +115,8 @@ export interface Booking {
   aadhaarProof?: string;
   proofs?: ProofDoc[];
   jointBuyers?: JointBuyer[];
+  agreementNo?: string;
+  agreementDate?: string;
   createdBy: string;
   collected: number;
   createdAt: string;
@@ -184,6 +186,8 @@ export interface Customer {
   aadhaarProof?: string;
   proofs?: ProofDoc[];
   jointBuyers?: JointBuyer[];
+  agreementNo?: string;
+  agreementDate?: string;
   createdAt: string;
   updatedAt?: string;
 }

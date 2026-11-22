@@ -125,6 +125,10 @@ export function generateReceiptHtml(data: ReceiptData): string {
   const numAmt = Number(amount) || 0;
   const formattedAmount = numAmt > 0 ? numAmt.toLocaleString('en-IN') : '';
   const finalWords = amountWords || (numAmt > 0 ? amountInWords(numAmt) : '');
+  const cleanPaymentMode = (paymentMode || '')
+    .replace(/^(?:upi|cheque|bank|cash|rtgs|neft|imps|draft)\s*[:\-]?\s*/i, '')
+    .replace(/^(?:ref|ref\s*no\.?|reference)\s*[:\-]?\s*/i, '')
+    .trim();
 
   const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const namesFontSize = buyerName.length > 70 ? 13 : buyerName.length > 45 ? 15 : 18;
@@ -143,7 +147,7 @@ export function generateReceiptHtml(data: ReceiptData): string {
     </style></head><body><div class="sheet"><div class="paper"><img alt="" src="${receiptArtwork}">
     ${field(261,306,168,date)}${field(898,306,200,receiptNo)}
     <div class="names" style="font-size:${namesFontSize}px;line-height:${namesLineHeight}px">${escape(buyerName)}</div>
-    ${field(381,448,716,finalWords)}${field(530,500,567,paymentMode)}
+    ${field(381,448,716,finalWords)}${field(530,500,567,cleanPaymentMode)}
     ${field(315,547,598,bankName)}${field(978,547,120,effectiveChequeDate)}
     <span class="branch">Bank branch :</span>${field(315,577,494,bankBranch)}
     ${field(263,644,264,formattedAmount ? formattedAmount + '/-' : '')}
@@ -185,9 +189,9 @@ export async function previewPaymentReceiptPdf(
   const numAmt = Number(payment.amount) || 0;
   const recNo = receiptNumber(payment.receiptSerial || 1);
 
-  const modeDisplay = payment.mode
-    ? `${payment.mode.toUpperCase()}${payment.refNo ? ' / Ref: ' + payment.refNo : (payment.note ? ' - ' + payment.note : '')}`
-    : 'Cheque / Draft / RTGS / IMPS';
+  const refValue = (payment.refNo || payment.note || '')
+    .replace(/^(?:ref|ref\s*no\.?|reference)\s*[:\-]?\s*/i, '')
+    .trim();
 
   const allNames = [booking.buyerName, ...(booking.jointBuyers || []).map((j) => j.name)].filter(Boolean);
   const buyerDisplayName = allNames.length > 0 ? allNames.join(' / ') : booking.buyerName;
@@ -198,7 +202,7 @@ export async function previewPaymentReceiptPdf(
     buyerName: buyerDisplayName,
     amount: numAmt,
     amountWords: amountInWords(numAmt),
-    paymentMode: modeDisplay,
+    paymentMode: refValue,
     bankName: payment.bankName || (payment.note?.includes('Bank') ? payment.note : ''),
     bankBranch: payment.bankBranch || '',
     txDate: toDDMMYYYY(payment.chequeDate || payment.date || todayStr()),
@@ -221,15 +225,17 @@ export async function previewInvoicePdf(
   const allNames = [booking.buyerName, ...(booking.jointBuyers || []).map((j) => j.name)].filter(Boolean);
   const buyerDisplayName = allNames.length > 0 ? allNames.join(' / ') : booking.buyerName;
 
+  const refValue = (payment?.refNo || payment?.note || '')
+    .replace(/^(?:ref|ref\s*no\.?|reference)\s*[:\-]?\s*/i, '')
+    .trim();
+
   const receiptData: ReceiptData = {
     date: fmtDate(invoice.date || todayStr()),
     receiptNo: invoice.number || receiptNumber(payment?.receiptSerial || 1),
     buyerName: buyerDisplayName,
     amount: numAmt,
     amountWords: invoice.amountInWords || amountInWords(numAmt),
-    paymentMode: payment?.mode
-      ? `${payment.mode.toUpperCase()}${payment.refNo ? ' / Ref: ' + payment.refNo : (payment.note ? ' - ' + payment.note : '')}`
-      : 'Cheque / Draft / RTGS / IMPS',
+    paymentMode: refValue,
     bankName: payment?.bankName || (payment?.note?.includes('Bank') ? payment.note : 'State Bank of India / HDFC Bank'),
     bankBranch: payment?.bankBranch || '',
     txDate: fmtDate(payment?.date || invoice.date || todayStr()),
