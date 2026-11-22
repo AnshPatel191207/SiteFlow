@@ -30,12 +30,30 @@ export function fmtCompact(n: number): string {
 }
 
 export function fmtDate(d: string | Date): string {
+  if (!d) return '';
+  if (typeof d === 'string' && /^\d{2}-\d{2}-\d{4}$/.test(d)) {
+    const [day, mon, yr] = d.split('-');
+    const date = new Date(Number(yr), Number(mon) - 1, Number(day));
+    if (!isNaN(date.getTime())) {
+      return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    return d;
+  }
   const date = typeof d === 'string' ? new Date(d.length === 10 ? d + 'T00:00:00' : d) : d;
   if (isNaN(date.getTime())) return String(d);
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function fmtDateShort(d: string | Date): string {
+  if (!d) return '';
+  if (typeof d === 'string' && /^\d{2}-\d{2}-\d{4}$/.test(d)) {
+    const [day, mon, yr] = d.split('-');
+    const date = new Date(Number(yr), Number(mon) - 1, Number(day));
+    if (!isNaN(date.getTime())) {
+      return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+    }
+    return d;
+  }
   const date = typeof d === 'string' ? new Date(d.length === 10 ? d + 'T00:00:00' : d) : d;
   if (isNaN(date.getTime())) return String(d);
   return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
@@ -53,6 +71,10 @@ export function todayDDMMYYYY(): string {
 export function toDDMMYYYY(dateStr?: string | Date): string {
   if (!dateStr) return '';
   if (typeof dateStr === 'string' && /^\d{2}-\d{2}-\d{4}$/.test(dateStr)) return dateStr;
+  if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [yr, mon, day] = dateStr.split('-');
+    return `${day}-${mon}-${yr}`;
+  }
   const d = typeof dateStr === 'string' ? new Date(dateStr.length === 10 ? dateStr + 'T00:00:00' : dateStr) : dateStr;
   if (isNaN(d.getTime())) return String(dateStr);
   return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;

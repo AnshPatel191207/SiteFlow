@@ -4,17 +4,87 @@ import { Ionicons } from '@expo/vector-icons';
 import { TextInput } from '../ui';
 import { useAppTheme } from '../themeContext';
 
-const commonBanks = [
+export const allIndianBanks = [
+  // Public Sector Banks (Nationalised & SBI)
   'State Bank of India',
-  'HDFC Bank',
-  'ICICI Bank',
-  'Axis Bank',
   'Bank of Baroda',
-  'Kotak Mahindra Bank',
   'Punjab National Bank',
   'Canara Bank',
   'Union Bank of India',
+  'Bank of India',
+  'Indian Bank',
+  'Central Bank of India',
+  'Indian Overseas Bank',
+  'UCO Bank',
+  'Bank of Maharashtra',
+  'Punjab & Sind Bank',
+
+  // Major Private Sector Banks
+  'HDFC Bank',
+  'ICICI Bank',
+  'Axis Bank',
+  'Kotak Mahindra Bank',
   'IndusInd Bank',
+  'Yes Bank',
+  'Federal Bank',
+  'IDFC FIRST Bank',
+  'IDBI Bank',
+  'Bandhan Bank',
+  'South Indian Bank',
+  'RBL Bank',
+  'Karur Vysya Bank',
+  'City Union Bank',
+  'Tamilnad Mercantile Bank',
+  'Karnataka Bank',
+  'Jammu & Kashmir Bank',
+  'CSB Bank',
+  'Dhanlaxmi Bank',
+  'Nainital Bank',
+  'DCB Bank',
+
+  // Small Finance Banks
+  'AU Small Finance Bank',
+  'Equitas Small Finance Bank',
+  'Ujjivan Small Finance Bank',
+  'Jana Small Finance Bank',
+  'Capital Small Finance Bank',
+  'Suryoday Small Finance Bank',
+  'Utkarsh Small Finance Bank',
+  'ESAF Small Finance Bank',
+  'Fincare Small Finance Bank',
+  'North East Small Finance Bank',
+  'Shivalik Small Finance Bank',
+  'Unity Small Finance Bank',
+
+  // Payments Banks
+  'Airtel Payments Bank',
+  'India Post Payments Bank',
+  'Fino Payments Bank',
+  'Paytm Payments Bank',
+  'Jio Payments Bank',
+  'NSDL Payments Bank',
+
+  // Major Regional & Co-operative Banks (Gujarat & National)
+  'Kalupur Commercial Co-op Bank',
+  'Ahmedabad Mercantile Co-op Bank',
+  'Gujarat State Co-operative Bank',
+  'Mehsana Urban Co-op Bank',
+  'Rajkot Nagarik Sahakari Bank',
+  'Saraswat Co-operative Bank',
+  'Cosmos Co-operative Bank',
+  'SVC Co-operative Bank',
+  'TJSB Sahakari Bank',
+  'Bharat Co-operative Bank',
+  'Baroda Gujarat Gramin Bank',
+  'Saurashtra Gramin Bank',
+
+  // Foreign Banks in India
+  'Standard Chartered Bank',
+  'Citibank',
+  'HSBC Bank',
+  'Deutsche Bank',
+  'DBS Bank India',
+  'Barclays Bank',
 ];
 
 export function BankDropdownInput({
@@ -29,6 +99,11 @@ export function BankDropdownInput({
   const [expanded, setExpanded] = useState(false);
   const { colors } = useAppTheme();
 
+  const query = (value || '').trim().toLowerCase();
+  const filteredBanks = query
+    ? allIndianBanks.filter((b) => b.toLowerCase().includes(query))
+    : allIndianBanks;
+
   return (
     <View>
       <View style={{ justifyContent: 'center' }}>
@@ -36,8 +111,11 @@ export function BankDropdownInput({
           accessibilityLabel="Bank Name"
           value={value}
           placeholder={placeholder}
-          onFocus={() => setExpanded(false)}
-          onChangeText={onChange}
+          onFocus={() => setExpanded(true)}
+          onChangeText={(text) => {
+            onChange(text);
+            if (!expanded) setExpanded(true);
+          }}
           style={{ paddingRight: 42 }}
         />
         <TouchableOpacity
@@ -68,33 +146,68 @@ export function BankDropdownInput({
             borderWidth: 1,
             borderColor: colors.cardBorder,
             backgroundColor: colors.cardSolid,
-            maxHeight: 220,
+            maxHeight: 240,
             zIndex: 30,
           }}
         >
-          <ScrollView nestedScrollEnabled style={{ maxHeight: 210 }}>
-            {commonBanks.map((bank) => (
-              <TouchableOpacity
-                key={bank}
-                accessibilityRole="button"
-                accessibilityState={{ selected: value === bank }}
-                style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: colors.hairline }}
-                onPress={() => {
-                  onChange(bank);
-                  setExpanded(false);
-                }}
-              >
-                <Text
+          <View
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderBottomWidth: 1,
+              borderBottomColor: colors.hairline,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.subtext }}>
+              {filteredBanks.length} Banks Available
+            </Text>
+            {!!value && (
+              <TouchableOpacity onPress={() => onChange('')}>
+                <Text style={{ fontSize: 11, color: colors.danger, fontWeight: '600' }}>Clear</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <ScrollView nestedScrollEnabled style={{ maxHeight: 200 }} keyboardShouldPersistTaps="handled">
+            {filteredBanks.length > 0 ? (
+              filteredBanks.map((bank) => (
+                <TouchableOpacity
+                  key={bank}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: value === bank }}
                   style={{
-                    color: value === bank ? colors.accent : colors.text,
-                    fontWeight: value === bank ? '700' : '400',
-                    fontSize: 13,
+                    paddingVertical: 9,
+                    paddingHorizontal: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.hairline,
+                    backgroundColor: value === bank ? colors.accent + '15' : 'transparent',
+                  }}
+                  onPress={() => {
+                    onChange(bank);
+                    setExpanded(false);
+                    Keyboard.dismiss();
                   }}
                 >
-                  🏦 {bank}
+                  <Text
+                    style={{
+                      color: value === bank ? colors.accent : colors.text,
+                      fontWeight: value === bank ? '700' : '400',
+                      fontSize: 13,
+                    }}
+                  >
+                    🏦 {bank}
+                  </Text>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <View style={{ padding: 12 }}>
+                <Text style={{ color: colors.subtext, fontSize: 12 }}>
+                  No pre-listed bank matches "{value}". Using custom bank name.
                 </Text>
-              </TouchableOpacity>
-            ))}
+              </View>
+            )}
           </ScrollView>
         </View>
       )}

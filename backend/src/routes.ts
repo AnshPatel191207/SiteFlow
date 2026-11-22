@@ -1100,6 +1100,10 @@ r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office
     const reportDate = (v: any) => {
       if (!v) return '';
       const s = typeof v === 'string' ? v : v.toISOString ? v.toISOString() : String(v);
+      if (/^\d{2}-\d{2}-\d{4}$/.test(s)) {
+        const [day, mon, yr] = s.split('-');
+        return `${yr}-${mon}-${day}`;
+      }
       if (s.length <= 10) return s;
       const d = new Date(s);
       return [

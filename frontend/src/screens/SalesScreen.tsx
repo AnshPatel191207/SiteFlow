@@ -112,8 +112,8 @@ export default function SalesScreen(): React.ReactElement {
   // Payment modal
   const [payTarget, setPayTarget] = useState<Booking | null>(null);
   const [payAmount, setPayAmount] = useState('');
-  const [payMode, setPayMode] = useState<PaymentMode>('upi');
-  const [payBank, setPayBank] = useState('State Bank of India');
+  const [payMode, setPayMode] = useState<PaymentMode>('bank');
+  const [payBank, setPayBank] = useState('');
   const [payBranch, setPayBranch] = useState('');
   const [payRef, setPayRef] = useState('');
   const [payDate, setPayDate] = useState(todayDDMMYYYY());
@@ -402,10 +402,10 @@ export default function SalesScreen(): React.ReactElement {
       try {
         const res = await api.addPayment(payTarget.id, {
           amount: amt,
-          mode: payMode,
+          mode: payMode || 'bank',
           note: payNote.trim(),
-          date: payDate ? toYYYYMMDD(payDate) : todayStr(),
-          chequeDate: payChequeDate ? toYYYYMMDD(payChequeDate) : undefined,
+          date: payDate ? toDDMMYYYY(payDate) : todayDDMMYYYY(),
+          chequeDate: payChequeDate ? toDDMMYYYY(payChequeDate) : undefined,
           bankName: payBank.trim() || undefined,
           bankBranch: payBranch.trim() || undefined,
           refNo: payRef.trim() || undefined,
@@ -414,7 +414,7 @@ export default function SalesScreen(): React.ReactElement {
         setPayTarget(null);
         setPayAmount('');
         setPayNote('');
-        setPayBank('State Bank of India');
+        setPayBank('');
         setPayBranch('');
         setPayRef('');
         setPayDate(todayDDMMYYYY());
@@ -1098,11 +1098,12 @@ export default function SalesScreen(): React.ReactElement {
                               onPress={() => {
                                 setPayTarget(item);
                                 setPayAmount('');
-                                setPayMode('upi');
-                                setPayBank('State Bank of India');
+                                setPayMode('bank');
+                                setPayBank('');
                                 setPayBranch('');
                                 setPayRef('');
-                                setPayDate(todayStr());
+                                setPayDate(todayDDMMYYYY());
+                                setPayChequeDate(todayDDMMYYYY());
                                 setPayNote('');
                               }}
                               style={{ flex: 1 }}
@@ -1161,7 +1162,7 @@ export default function SalesScreen(): React.ReactElement {
                                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                         <Text style={styles.payRecordAmt}>{fmtMoney(p.amount)}</Text>
                                         <Badge label={p.mode.toUpperCase()} tone="accent" />
-                                        <Text style={styles.payRecordDate}>{fmtDate(p.date)}</Text>
+                                        <Text style={styles.payRecordDate}>{toDDMMYYYY(p.date)}</Text>
                                       </View>
                                       {(p.bankName || p.bankBranch || p.refNo || p.note) ? (
                                         <View style={{ marginTop: 4 }}>
@@ -1689,22 +1690,6 @@ export default function SalesScreen(): React.ReactElement {
                   />
                 </Field>
 
-                <Field label="Payment Mode">
-                  <View style={styles.modeRow}>
-                    {MODES.map((m) => (
-                      <TouchableOpacity
-                        key={m}
-                        style={[styles.modeChip, payMode === m && styles.modeChipActive]}
-                        onPress={() => setPayMode(m)}
-                      >
-                        <Text style={[styles.modeText, payMode === m && styles.modeTextActive]}>
-                          {m.toUpperCase()}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </Field>
-
                 <Field label="Cheque / Draft / RTGS Ref No.">
                   <TextInput
                     value={payRef}
@@ -1714,10 +1699,10 @@ export default function SalesScreen(): React.ReactElement {
                 </Field>
 
                 <Field label="Bank Name">
-                  <TextInput
+                  <BankDropdownInput
                     value={payBank}
-                    onChangeText={setPayBank}
-                    placeholder="e.g. State Bank of India / HDFC Bank"
+                    onChange={setPayBank}
+                    placeholder="Select or enter bank name..."
                   />
                 </Field>
 

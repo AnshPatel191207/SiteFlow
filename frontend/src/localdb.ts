@@ -328,6 +328,10 @@ function progressHistory(database: DB, siteId: string) {
 function projectReport(db: DB, site: Site, month: string, fromDate?: string, toDate?: string): MonthlyReport {
   const reportDate = (value: string) => {
     if (!value) return '';
+    if (/^\d{2}-\d{2}-\d{4}$/.test(value)) {
+      const [day, mon, yr] = value.split('-');
+      return `${yr}-${mon}-${day}`;
+    }
     if (value.length <= 10) return value;
     const date = new Date(value);
     if (isNaN(date.getTime())) return value.slice(0, 10);
