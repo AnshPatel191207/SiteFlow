@@ -62,11 +62,11 @@ export default function SalesScreen(): React.ReactElement {
   const desktop = useDesktopLayout();
   const { activeSite, activeSiteId } = useSites();
   const [tab, setTab] = useState<'inventory' | 'bookings' | 'customers'>('inventory');
-  const route=useRoute<RouteProp<RootTabParamList,'Sales'>>();
-  useEffect(()=>{ if(route.params?.section) setTab(route.params.section); },[route.params]);
-  const [contactBooking,setContactBooking]=useState<Booking|null>(null);
-  const [source,setSource]=useState(''), [sourceDetail,setSourceDetail]=useState(''), [interest,setInterest]=useState('');
-  const [budget,setBudget]=useState(''), [inquiryStage,setInquiryStage]=useState('New');
+  const route = useRoute<RouteProp<RootTabParamList, 'Sales'>>();
+  useEffect(() => { if (route.params?.section) setTab(route.params.section); }, [route.params]);
+  const [contactBooking, setContactBooking] = useState<Booking | null>(null);
+  const [source, setSource] = useState(''), [sourceDetail, setSourceDetail] = useState(''), [interest, setInterest] = useState('');
+  const [budget, setBudget] = useState(''), [inquiryStage, setInquiryStage] = useState('New');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [bookingSearch, setBookingSearch] = useState('');
   const query = bookingSearch.trim().toLowerCase();
@@ -271,7 +271,17 @@ export default function SalesScreen(): React.ReactElement {
         setB2Occupation(jb1.occupation || '');
         setB2Religion(jb1.religion || 'હિન્દુ');
         setB2Address(jb1.address || '');
+      } else {
+        setHasBuyer2(false);
+        setB2NameGujarati('');
+        setB2NameEnglish('');
+        setB2Pan('');
+        setB2Age('પુખ્ત');
+        setB2Occupation('');
+        setB2Religion('હિન્દુ');
+        setB2Address('');
       }
+
       const jb2 = foundCust.jointBuyers && foundCust.jointBuyers[1];
       if (jb2) {
         setHasBuyer3(true);
@@ -282,6 +292,15 @@ export default function SalesScreen(): React.ReactElement {
         setB3Occupation(jb2.occupation || '');
         setB3Religion(jb2.religion || 'હિન્દુ');
         setB3Address(jb2.address || '');
+      } else {
+        setHasBuyer3(false);
+        setB3NameGujarati('');
+        setB3NameEnglish('');
+        setB3Pan('');
+        setB3Age('પુખ્ત');
+        setB3Occupation('');
+        setB3Religion('હિન્દુ');
+        setB3Address('');
       }
     } else if (docTarget) {
       setDocNameGujarati(docTarget.buyerName);
@@ -290,966 +309,806 @@ export default function SalesScreen(): React.ReactElement {
     }
   };
 
-  // Import modal
-  const [showImport, setShowImport] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState('');
-  const [importCreated, setImportCreated] = useState(0);
-  const [importErrors, setImportErrors] = useState<string[]>([]);
+    // Import modal
+    const [showImport, setShowImport] = useState(false);
+    const [importing, setImporting] = useState(false);
+    const [importProgress, setImportProgress] = useState('');
+    const [importCreated, setImportCreated] = useState(0);
+    const [importErrors, setImportErrors] = useState<string[]>([]);
 
-  const load = useCallback(async () => {
-    if (!activeSiteId) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const [{ bookings: b }, { customers: cList }, { payments: pList }, bList] = await Promise.all([
-        api.getBookings(activeSiteId),
-        api.getCustomers(activeSiteId),
-        api.getSitePayments(activeSiteId),
-        api.brokers(activeSiteId).catch(() => ({ brokers: [] })),
-      ]);
-      setBookings(b);
-      setCustomers(cList);
-      setPayments(pList.filter(payment => !payment.receiptDeleted));
-      setBrokers(bList.brokers || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeSiteId]);
-
-  useEffect(() => {
-    setLoading(true);
-    void load();
-  }, [load]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
-
-  // Booking CRUD
-  const createBooking = async () => {
-    if (!activeSiteId) return;
-    if (!bName.trim()) {
-      showAlert('Missing name', 'Enter buyer name.');
-      return;
-    }
-    setFormBusy(true);
-    try {
-      await api.createBooking(activeSiteId, {
-        buyerName: bName.trim(),
-        buyerPhone: bPhone.trim(),
-        unitRef: bUnit.trim(),
-        amount: Number(bAmount) || 0,
-        tokenAmount: Number(bToken) || 0,
-        status: 'booked',
-      });
-      setBName('');
-      setBPhone('');
-      setBUnit('');
-      setBAmount('');
-      setBToken('');
-      setShowBookingForm(false);
-      await load();
-    } catch (e) {
-      showAlert('Error', e instanceof Error ? e.message : 'Could not create booking');
-    } finally {
-      setFormBusy(false);
-    }
-  };
-
-  const submitPayment = async (andGenerateReceipt = false) => {
-    if (!payTarget) return;
-    const amt = Number(payAmount);
-    if (!Number.isFinite(amt) || amt <= 0) {
-      showAlert('Invalid amount', 'Enter a positive amount.');
-      return;
-    }
-    setPayBusy(true);
-    try {
-      const res = await api.addPayment(payTarget.id, {
-        amount: amt,
-        mode: payMode,
-        note: payNote.trim(),
-        date: payDate ? toYYYYMMDD(payDate) : todayStr(),
-        chequeDate: payChequeDate ? toYYYYMMDD(payChequeDate) : undefined,
-        bankName: payBank.trim() || undefined,
-        bankBranch: payBranch.trim() || undefined,
-        refNo: payRef.trim() || undefined,
-      } as any);
-      const currentTarget = payTarget;
-      setPayTarget(null);
-      setPayAmount('');
-      setPayNote('');
-      setPayBank('State Bank of India');
-      setPayBranch('');
-      setPayRef('');
-      setPayDate(todayDDMMYYYY());
-      setPayChequeDate(todayDDMMYYYY());
-      await load();
-
-      if (andGenerateReceipt && res?.payment) {
-        await previewPaymentReceiptPdf(res.payment, currentTarget, activeSite || undefined);
-      }
-    } catch (e) {
-      showAlert('Error', e instanceof Error ? e.message : 'Could not record payment');
-    } finally {
-      setPayBusy(false);
-    }
-  };
-
-  const paymentActions = (p: Payment, booking?: Booking) => {
-    const confirmAction = (reverse: boolean) => {
-      const title = reverse ? 'Reverse payment' : 'Delete receipt';
-      const message = reverse ? 'Remove this amount from collections and mark the payment reversed?' : 'Delete this receipt? The payment will still count toward collections.';
-      const apply = async () => {
-        try {
-          await (reverse ? api.reversePayment(p.id) : api.deleteReceipt(p.id));
-          await load();
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : 'Please retry.';
-          if (Platform.OS === 'web') window.alert(reason); else showAlert(title, reason);
-        }
-      };
-      if (Platform.OS === 'web') { if (window.confirm(message)) void apply(); }
-      else showAlert(title, message, [{ text: 'Cancel' }, { text: title, style: 'destructive', onPress: apply }]);
-    };
-    const action = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress: () => void) => (
-      <TouchableOpacity accessibilityLabel={label} accessibilityRole="button" onPress={onPress}
-        style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={17} color={icon === 'trash-outline' ? c.danger : c.subtext} />
-      </TouchableOpacity>
-    );
-    return <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-      {p.reversed ? <Badge label="Reversed" tone="warning" /> : <>
-        {action('Reverse payment', 'arrow-undo-outline', () => confirmAction(true))}
-        {action('Preview receipt', 'receipt-outline', () => generateReceiptForPayment(p, booking))}
-      </>}
-      {action('Delete receipt', 'trash-outline', () => confirmAction(false))}
-    </View>;
-  };
-
-  const generateReceiptForPayment = async (p: Payment, b?: Booking) => {
-    const booking = b || bookings.find((candidate) => candidate.id === p.bookingId);
-    if (!booking) {
-      showAlert('Booking not found', 'Cannot determine buyer for this payment.');
-      return;
-    }
-    try {
-      await previewPaymentReceiptPdf(p, booking, activeSite || undefined);
-    } catch (err) {
-      showAlert('Error', err instanceof Error ? err.message : 'Could not generate receipt');
-    }
-  };
-
-  const deleteBooking = (b: Booking) => {
-    showAlert('Delete booking', `Remove booking for ${b.buyerName}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deleteBooking(b.id);
-            await load();
-          } catch (e) {
-            showAlert('Error', e instanceof Error ? e.message : 'Could not delete');
-          }
-        },
-      },
-    ]);
-  };
-
-  // Customer CRUD Operations
-  const openNewCustomerModal = () => {
-    setContactBooking(null);
-    setSource(''); setSourceDetail(''); setInterest(''); setBudget(''); setInquiryStage('New');
-    setEditingCustId(null);
-    setCName('');
-    setCNameGujarati('');
-    setCPhone('');
-    setCEmail('');
-    setCPan('');
-    setCAge('');
-    setCOccupation('');
-    setCReligion('હિન્દુ');
-    setCAddress('');
-    setCUnit('');
-    setCNotes('');
-    setCBrokerId('');
-    setCBrokerName('');
-    setShowCustModal(true);
-  };
-
-  const openEditCustomerModal = (c: Customer) => {
-    setContactBooking(null);
-    setSource(c.inquirySource || ''); setSourceDetail(c.sourceDetail || ''); setInterest(c.interest || '');
-    setBudget(c.budget ? String(c.budget) : ''); setInquiryStage(c.inquiryStage || 'New');
-    setEditingCustId(c.id);
-    setCName(c.name);
-    setCNameGujarati(c.nameGujarati || '');
-    setCPhone(c.phone || '');
-    setCEmail(c.email || '');
-    setCPan(c.pan || '');
-    setCAge(c.age || '');
-    setCOccupation(c.occupation || '');
-    setCReligion(c.religion || 'હિન્દુ');
-    setCAddress(c.address || '');
-    setCUnit(c.unitRef || '');
-    setCNotes(c.notes || '');
-    setCBrokerId(c.brokerId || '');
-    setCBrokerName(c.brokerName || '');
-    setShowCustModal(true);
-  };
-
-  const saveCustomer = async () => {
-    if (!activeSiteId) return;
-    if (!cName.trim()) {
-      showAlert('Missing name', 'Please enter customer name.');
-      return;
-    }
-    setCustBusy(true);
-    try {
-      const details = {
-        name: cName.trim(),
-        nameGujarati: cNameGujarati.trim(),
-        phone: cPhone.trim(),
-        email: cEmail.trim(),
-        pan: cPan.trim(),
-        age: cAge.trim(),
-        occupation: cOccupation.trim(),
-        religion: cReligion.trim(),
-        address: cAddress.trim(),
-        notes: cNotes.trim(),
-        unitRef: cUnit.trim(),
-        brokerId: cBrokerId,
-        brokerName: cBrokerName,
-        ...(contactBooking ? {} : { inquirySource: source, sourceDetail: sourceDetail.trim(), budget: Number(budget.replace(/,/g, '')), interest, inquiryStage }),
-      };
-      if (details.budget !== undefined && (!Number.isFinite(details.budget) || details.budget < 0)) throw new Error('Enter a valid expected budget.');
-      if (contactBooking) await api.editBookingContact(contactBooking.id, details);
-      else if (editingCustId) await api.updateCustomer(editingCustId, details);
-      else await api.createCustomer(activeSiteId, { ...details, siteId: activeSiteId });
-      setShowCustModal(false);
-      await load();
-    } catch (e) {
-      showAlert('Error', e instanceof Error ? e.message : 'Could not save customer');
-    } finally {
-      setCustBusy(false);
-    }
-  };
-
-  const deleteCustomer = (cust: Customer) => {
-    showAlert('Delete Customer', `Are you sure you want to delete customer "${cust.name}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deleteCustomer(cust.id);
-            await load();
-          } catch (e) {
-            showAlert('Error', e instanceof Error ? e.message : 'Could not delete customer');
-          }
-        },
-      },
-    ]);
-  };
-
-  // Customer Proofs (PAN & Aadhaar) CRUD and Print
-  const uploadCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
-    try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: ['image/*', 'application/pdf'],
-        copyToCacheDirectory: true,
-      });
-      if (picked.canceled || !picked.assets || !picked.assets[0]) return;
-      const file = picked.assets[0];
-      let dataUrl = file.uri;
-      if (Platform.OS === 'web' && (file as any).file) {
-        const reader = new FileReader();
-        dataUrl = await new Promise<string>((resolve) => {
-          reader.onload = () => resolve(reader.result as string);
-          reader.readAsDataURL((file as any).file);
-        });
-      } else {
-        try {
-          const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
-          const mime = file.mimeType || (file.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
-          dataUrl = `data:${mime};base64,${base64}`;
-        } catch {
-          dataUrl = file.uri;
-        }
-      }
-      const newProof: ProofDoc = {
-        id: `proof-${Date.now()}`,
-        type,
-        name: file.name || (type === 'pan' ? 'PAN_Card' : 'Aadhaar_Card'),
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-      };
-      const existingProofs = (booking.proofs || []).filter((p) => p.type !== type);
-      const updatedProofs = [...existingProofs, newProof];
-      const updateData: Partial<Booking> = {
-        proofs: updatedProofs,
-        ...(type === 'pan' ? { panProof: dataUrl } : { aadhaarProof: dataUrl }),
-      };
-      await api.updateBooking(booking.id, updateData);
-      await load();
-      if (docTarget?.id === booking.id) {
-        setDocTarget({ ...docTarget, ...updateData });
-      }
-      showAlert('Success', `${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof saved.`);
-    } catch (err) {
-      showAlert('Upload error', err instanceof Error ? err.message : 'Could not upload proof');
-    }
-  };
-
-  const deleteCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
-    showAlert('Delete proof', `Remove ${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const updatedProofs = (booking.proofs || []).filter((p) => p.type !== type);
-            const updateData: Partial<Booking> = {
-              proofs: updatedProofs,
-              ...(type === 'pan' ? { panProof: '' } : { aadhaarProof: '' }),
-            };
-            await api.updateBooking(booking.id, updateData);
-            await load();
-            if (docTarget?.id === booking.id) {
-              setDocTarget({ ...docTarget, ...updateData });
-            }
-          } catch (err) {
-            showAlert('Delete error', err instanceof Error ? err.message : 'Could not delete proof');
-          }
-        },
-      },
-    ]);
-  };
-
-  const printCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
-    const proof =
-      (booking.proofs || []).find((p) => p.type === type) ||
-      (type === 'pan' && booking.panProof
-        ? { dataUrl: booking.panProof, name: 'PAN Card' }
-        : type === 'aadhaar' && booking.aadhaarProof
-        ? { dataUrl: booking.aadhaarProof, name: 'Aadhaar Card' }
-        : null);
-
-    if (!proof || !proof.dataUrl) {
-      showAlert('No proof document', `Please upload ${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof first.`);
-      return;
-    }
-
-    try {
-      await printProofDocument(
-        `${type === 'pan' ? 'PAN Card Proof' : 'Aadhaar Card Proof'} - ${booking.buyerName}`,
-        proof.dataUrl,
-        `Customer: ${booking.buyerName} • Unit: ${booking.unitRef || '—'}`
-      );
-    } catch (err) {
-      showAlert('Print error', err instanceof Error ? err.message : 'Could not open print preview');
-    }
-  };
-
-  // Receipt Modal Openers
-  const openReceiptForBooking = (b: Booking) => {
-    const bookingPayments = payments.filter((p) => p.bookingId === b.id);
-    const lastPayment = bookingPayments.find(p => !p.reversed && !p.receiptDeleted);
-    const amt = lastPayment ? lastPayment.amount : (b.collected > 0 ? b.collected : (b.tokenAmount > 0 ? b.tokenAmount : b.amount));
-    setReceiptTarget({
-      buyerName: b.buyerName,
-      unitRef: b.unitRef,
-      amount: amt,
-      bookingId: b.id,
-    });
-    setRecAmount(String(amt));
-    setRecNo(lastPayment?.receiptSerial != null ? receiptNumber(lastPayment.receiptSerial) : '');
-    setRecBranch(lastPayment?.bankBranch || '');
-    setRecMode(lastPayment?.mode || 'bank');
-    setRecBank(lastPayment?.bankName || 'State Bank of India');
-    setRecRef(lastPayment?.refNo ? `Ref: ${lastPayment.refNo}` : 'RTGS / NEFT Transfer');
-    setRecDate(toDDMMYYYY(lastPayment?.date) || todayDDMMYYYY());
-    setRecChequeDate(toDDMMYYYY(lastPayment?.chequeDate || lastPayment?.date) || todayDDMMYYYY());
-  };
-
-  const previewReceipt = async () => {
-    if (!receiptTarget) return;
-    const amt = Number(recAmount) || 0;
-    setRecBusy(true);
-    try {
-      let finalSerial = 1;
-      if (recNo.trim()) {
-        finalSerial = parseInt(recNo.trim(), 10) || 1;
-      } else {
-        const serialRes = await api.nextReceiptSerial(activeSiteId || receiptTarget.bookingId || 'project');
-        finalSerial = serialRes.serial;
-      }
-      await previewReceiptPdf({
-        date: toDDMMYYYY(recDate),
-        receiptNo: receiptNumber(finalSerial),
-        buyerName: receiptTarget.buyerName,
-        amount: amt,
-        paymentMode: `${recMode.toUpperCase()}${recRef.trim() ? ' - ' + recRef.trim() : ''}`,
-        bankName: recBank.trim(),
-        bankBranch: recBranch.trim() || '',
-        txDate: toDDMMYYYY(recChequeDate || recDate),
-        chequeDate: toDDMMYYYY(recChequeDate || recDate),
-      });
-      setReceiptTarget(null);
-    } catch (e) {
-      showAlert('Error', e instanceof Error ? e.message : 'Could not generate receipt');
-    } finally {
-      setRecBusy(false);
-    }
-  };
-
-  const genDoc = async (kind: 'agreement' | 'deed') => {
-    if (!docTarget || !activeSite) return;
-    const b = { ...docTarget, buyerName: docNameGujarati || docTarget.buyerName, buyerPhone: docPhone.trim() };
-    setDocBusy(true);
-    try {
-      const jointBuyers: JointBuyer[] = [];
-      if (hasBuyer2 && b2NameGujarati.trim()) {
-        jointBuyers.push({
-          name: b2NameGujarati.trim(),
-          nameEnglish: b2NameEnglish.trim().toUpperCase(),
-          pan: b2Pan.trim(),
-          age: b2Age.trim() || 'પુખ્ત',
-          occupation: b2Occupation.trim(),
-          religion: b2Religion.trim(),
-          address: b2Address.trim() || docAddress.trim(),
-        });
-      }
-      if (hasBuyer3 && b3NameGujarati.trim()) {
-        jointBuyers.push({
-          name: b3NameGujarati.trim(),
-          nameEnglish: b3NameEnglish.trim().toUpperCase(),
-          pan: b3Pan.trim(),
-          age: b3Age.trim() || 'પુખ્ત',
-          occupation: b3Occupation.trim(),
-          religion: b3Religion.trim(),
-          address: b3Address.trim() || docAddress.trim(),
-        });
-      }
-
-      const overrides = {
-        buyerName: docNameGujarati.trim() || b.buyerName,
-        buyerNameEnglish: docNameEnglish.trim().toUpperCase(),
-        buyerPan: docPan.trim() || undefined,
-        buyerAge: docAge.trim() || undefined,
-        buyerOccupation: docOccupation.trim() || undefined,
-        buyerReligion: docReligion.trim() || undefined,
-        buyerAddress: docAddress.trim() || undefined,
-        jointBuyers,
-      };
-
-      if (kind === 'agreement') {
-        await previewAgreementPdf(b, activeSite, undefined, undefined, overrides);
-      } else {
-        await previewDeedPdf(b, activeSite, undefined, undefined, overrides);
-      }
-      setDocTarget(null);
-    } catch (e) {
-      showAlert('Error', e instanceof Error ? e.message : 'Could not generate document');
-    } finally {
-      setDocBusy(false);
-    }
-  };
-
-  const pickAndImportXlsx = async () => {
-    try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'],
-        copyToCacheDirectory: Platform.OS !== 'android',
-      });
-      if (picked.canceled || !picked.assets || picked.assets.length === 0) return;
-      const asset = picked.assets[0];
-      setImporting(true);
-      setImportProgress('Reading file…');
-      setImportCreated(0);
-      setImportErrors([]);
-
-      const buf = Platform.OS === 'web'
-        ? await (asset.file ?? await (await fetch(asset.uri)).blob()).arrayBuffer()
-        : await new ExpoFile(asset.uri).arrayBuffer();
-
-      const { rows, errors } = await parseBookingsXlsx(buf);
-      if (rows.length === 0 && errors.length === 0) {
-        showAlert('No data', 'Could not find any rows in the spreadsheet.');
-        setImporting(false);
+    const load = useCallback(async () => {
+      if (!activeSiteId) {
+        setLoading(false);
         return;
       }
-      setImportProgress(`Parsed ${rows.length} rows. Importing…`);
+      try {
+        const [{ bookings: b }, { customers: cList }, { payments: pList }, bList] = await Promise.all([
+          api.getBookings(activeSiteId),
+          api.getCustomers(activeSiteId),
+          api.getSitePayments(activeSiteId),
+          api.brokers(activeSiteId).catch(() => ({ brokers: [] })),
+        ]);
+        setBookings(b);
+        setCustomers(cList);
+        setPayments(pList.filter(payment => !payment.receiptDeleted));
+        setBrokers(bList.brokers || []);
+      } finally {
+        setLoading(false);
+      }
+    }, [activeSiteId]);
 
-      if (!activeSiteId) return;
-      const { created, errors: importErrors } = await api.importBookings(
-        activeSiteId,
-        rows.map((r: BookingRow) => ({
-          buyerName: r.buyerName,
-          buyerPhone: r.buyerPhone,
-          unitRef: r.unitRef,
-          amount: r.amount,
-          tokenAmount: r.tokenAmount,
-          status: r.status,
-        })),
-      );
+    useEffect(() => {
+      setLoading(true);
+      void load();
+    }, [load]);
 
-      setImportCreated(created.length);
-      setImportErrors(importErrors);
-      setImportProgress('Done');
+    const onRefresh = useCallback(async () => {
+      setRefreshing(true);
       await load();
-      if (importErrors.length > 0) {
-        showAlert('Import complete', `Imported ${created.length} rows. ${importErrors.length} errors — see log.`);
-      } else {
-        showAlert('Import complete', `Successfully imported ${created.length} flats/shops.`);
+      setRefreshing(false);
+    }, [load]);
+
+    // Booking CRUD
+    const createBooking = async () => {
+      if (!activeSiteId) return;
+      if (!bName.trim()) {
+        showAlert('Missing name', 'Enter buyer name.');
+        return;
       }
-    } catch (e) {
-      showAlert('Import failed', e instanceof Error ? e.message : 'Unknown error');
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  // Filtered customers
-  const leads = customers.filter(customer => !bookings.some(b => b.status !== 'cancelled' && isBookingContact(customer, b)));
-  const filteredCustomers = leads.filter((cust) => {
-    if (selectedBrokerFilter && selectedBrokerFilter !== 'All') {
-      if (selectedBrokerFilter === '__direct__') {
-        if (cust.brokerId || cust.brokerName || (cust.inquirySource && cust.inquirySource.toLowerCase() === 'broker')) return false;
-      } else {
-        const matchesId = cust.brokerId === selectedBrokerFilter;
-        const matchesName = cust.brokerName?.toLowerCase() === selectedBrokerFilter.toLowerCase() ||
-          cust.sourceDetail?.toLowerCase() === selectedBrokerFilter.toLowerCase();
-        if (!matchesId && !matchesName) return false;
+      setFormBusy(true);
+      try {
+        await api.createBooking(activeSiteId, {
+          buyerName: bName.trim(),
+          buyerPhone: bPhone.trim(),
+          unitRef: bUnit.trim(),
+          amount: Number(bAmount) || 0,
+          tokenAmount: Number(bToken) || 0,
+          status: 'booked',
+        });
+        setBName('');
+        setBPhone('');
+        setBUnit('');
+        setBAmount('');
+        setBToken('');
+        setShowBookingForm(false);
+        await load();
+      } catch (e) {
+        showAlert('Error', e instanceof Error ? e.message : 'Could not create booking');
+      } finally {
+        setFormBusy(false);
       }
-    }
-    if (!custSearch.trim()) return true;
-    const q = custSearch.toLowerCase();
-    return [
-      cust.name,
-      cust.nameGujarati,
-      cust.nameEnglish,
-      cust.phone,
-      cust.pan,
-      cust.unitRef,
-      cust.address,
-      cust.email,
-      cust.inquirySource,
-      cust.sourceDetail,
-      cust.interest,
-      cust.inquiryStage,
-      cust.brokerName,
-    ].some(value => value?.toLowerCase().includes(q.trim()));
-  });
+    };
 
-  return (
-    <View style={{ flex: 1 }}>
-      <ScreenGradient>
-        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-          <ScreenHeader title="Sales" subtitle={activeSite?.name || 'No site selected'} />
-          <SiteBar />
+    const submitPayment = async (andGenerateReceipt = false) => {
+      if (!payTarget) return;
+      const amt = Number(payAmount);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        showAlert('Invalid amount', 'Enter a positive amount.');
+        return;
+      }
+      setPayBusy(true);
+      try {
+        const res = await api.addPayment(payTarget.id, {
+          amount: amt,
+          mode: payMode,
+          note: payNote.trim(),
+          date: payDate ? toYYYYMMDD(payDate) : todayStr(),
+          chequeDate: payChequeDate ? toYYYYMMDD(payChequeDate) : undefined,
+          bankName: payBank.trim() || undefined,
+          bankBranch: payBranch.trim() || undefined,
+          refNo: payRef.trim() || undefined,
+        } as any);
+        const currentTarget = payTarget;
+        setPayTarget(null);
+        setPayAmount('');
+        setPayNote('');
+        setPayBank('State Bank of India');
+        setPayBranch('');
+        setPayRef('');
+        setPayDate(todayDDMMYYYY());
+        setPayChequeDate(todayDDMMYYYY());
+        await load();
 
-          {!activeSiteId ? (
-            <NoActiveSite />
-          ) : (
-            <>
-              {/* Screen Tabs */}
-              <View style={styles.tabs}>
-                {(['inventory', 'bookings', 'customers'] as const).map((t) => (
-                  <TouchableOpacity
-                    key={t}
-                    style={[styles.tab, tab === t && styles.tabActive]}
-                    onPress={() => setTab(t)}
-                  >
-                    <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>
-                      {t === 'inventory'
-                        ? 'Flats & Shops'
-                        : t === 'bookings'
-                        ? `Bookings (${bookings.length})`
-                        : `Leads (${leads.length})`}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+        if (andGenerateReceipt && res?.payment) {
+          await previewPaymentReceiptPdf(res.payment, currentTarget, activeSite || undefined);
+        }
+      } catch (e) {
+        showAlert('Error', e instanceof Error ? e.message : 'Could not record payment');
+      } finally {
+        setPayBusy(false);
+      }
+    };
 
-              {/* Tab 1: Flats & Shops Inventory */}
-              {tab === 'inventory' ? (
-                <InventoryView
-                  siteId={activeSiteId}
-                  siteName={activeSite?.name || 'Santora'}
-                  onBookUnit={handleBookUnitFromInventory}
-                  onInventoryUpdated={load}
-                />
-              ) : tab === 'bookings' ? (
-                /* Tab 2: Bookings */
-                <FlatList
-                  data={matchingBookings}
-                  keyExtractor={(b) => b.id}
-                  contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 12, paddingBottom: 40 }}
-                  showsVerticalScrollIndicator={false}
-                  refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
-                  ListHeaderComponent={
-                    <View style={{ gap: 12 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><SalesSearch value={bookingSearch} onChange={setBookingSearch} placeholder="Search buyer, unit, phone or status" />
-                        <TouchableOpacity style={styles.addCustBtn} accessibilityRole="button"
-                          accessibilityLabel={showBookingForm ? 'Cancel new booking' : 'New booking'}
-                          onPress={() => setShowBookingForm(!showBookingForm)}>
-                          <Ionicons name={showBookingForm ? 'close' : 'add'} size={16} color="#fff" style={{ marginRight: 6 }} />
-                          <Text style={styles.addCustBtnText}>{showBookingForm ? 'Cancel' : 'Add'}</Text>
-                        </TouchableOpacity>
-                      </View>
-                      {showBookingForm ? (
-                      <Card style={{ gap: 12, marginBottom: 4 }}>
-                        <Text style={styles.formTitle}>New booking</Text>
-                        <Field label="Buyer name">
-                          <TextInput value={bName} onChangeText={setBName} placeholder="Full name" />
-                        </Field>
-                        <View style={styles.formRow}>
-                          <View style={{ flex: 1 }}>
-                            <Field label="Phone" hint={mobileError(bPhone)}>
-                              <TextInput
-                                value={bPhone}
-                                onChangeText={setBPhone}
-                                placeholder="98xxxxxxxx"
-                                keyboardType="phone-pad"
-                              />
-                            </Field>
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Field label="Unit ref">
-                              <TextInput value={bUnit} onChangeText={setBUnit} placeholder="A-302" />
-                            </Field>
-                          </View>
-                        </View>
-                        <View style={styles.formRow}>
-                          <View style={{ flex: 1 }}>
-                            <Field label="Amount (₹)">
-                              <TextInput value={bAmount} onChangeText={setBAmount} placeholder="0" keyboardType="numeric" />
-                            </Field>
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Field label="Token (₹)">
-                              <TextInput value={bToken} onChangeText={setBToken} placeholder="0" keyboardType="numeric" />
-                            </Field>
-                          </View>
-                        </View>
-                        <Button title="Create booking" onPress={createBooking} disabled={!!mobileError(bPhone)} loading={formBusy} icon="checkmark" />
-                      </Card>
-                    ) : null}</View>
-                  }
-                  renderItem={({ item }) => {
-                    const pct = item.amount > 0 ? Math.min(100, (item.collected / item.amount) * 100) : 0;
-                    const done = pct >= 100;
-                    const bookingPayments = payments.filter((p) => p.bookingId === item.id);
-                    const isExpanded = !!expandedBookingPayments[item.id];
-                    return (
-                      <Card>
-                        <View style={styles.bTop}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.buyer}>{item.buyerName}</Text>
-                            <Text style={styles.bMeta}>
-                              Unit {item.unitRef || '—'} {item.buyerPhone ? `• ${item.buyerPhone}` : ''}
-                            </Text>
-                          </View>
-                          <View style={{flexDirection:'row'}}>
-                            {(['Edit buyer','Call','WhatsApp'] as const).map((action,i)=><TouchableOpacity key={action}
-                              accessibilityRole="button" accessibilityLabel={action+' '+item.buyerName} style={{padding:8}}
-                              onPress={()=>{
-                                if(i===0){
-                                  const customer=customers.find(c => isBookingContact(c, item));
-                                  if(customer) openEditCustomerModal(customer); else openNewCustomerModal();
-                                  setContactBooking(item);setCName(item.buyerName);setCPhone(item.buyerPhone);setCUnit(item.unitRef);return;
-                                }
-                                if(!item.buyerPhone || mobileError(item.buyerPhone)){showAlert('Mobile number needed','Edit the buyer to enter a valid mobile number.');return}
-                                const number='91'+item.buyerPhone.replace(/\D/g,'').slice(-10);
-                                Linking.openURL(i===1?'tel:+'+number:'https://wa.me/'+number).catch(()=>showAlert('Could not open',action+' is unavailable on this device.'));
-                              }}><Ionicons name={i===0?'pencil-outline':i===1?'call-outline':'logo-whatsapp'} size={18} color={c.accent}/></TouchableOpacity>)}
-                          </View>
-                        </View>
+    const paymentActions = (p: Payment, booking?: Booking) => {
+      const confirmAction = (reverse: boolean) => {
+        const title = reverse ? 'Reverse payment' : 'Delete receipt';
+        const message = reverse ? 'Remove this amount from collections and mark the payment reversed?' : 'Delete this receipt? The payment will still count toward collections.';
+        const apply = async () => {
+          try {
+            await (reverse ? api.reversePayment(p.id) : api.deleteReceipt(p.id));
+            await load();
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : 'Please retry.';
+            if (Platform.OS === 'web') window.alert(reason); else showAlert(title, reason);
+          }
+        };
+        if (Platform.OS === 'web') { if (window.confirm(message)) void apply(); }
+        else showAlert(title, message, [{ text: 'Cancel' }, { text: title, style: 'destructive', onPress: apply }]);
+      };
+      const action = (label: string, icon: keyof typeof Ionicons.glyphMap, onPress: () => void) => (
+        <TouchableOpacity accessibilityLabel={label} accessibilityRole="button" onPress={onPress}
+          style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={icon} size={17} color={icon === 'trash-outline' ? c.danger : c.subtext} />
+        </TouchableOpacity>
+      );
+      return <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+        {p.reversed ? <Badge label="Reversed" tone="warning" /> : <>
+          {action('Reverse payment', 'arrow-undo-outline', () => confirmAction(true))}
+          {action('Preview receipt', 'receipt-outline', () => generateReceiptForPayment(p, booking))}
+        </>}
+        {action('Delete receipt', 'trash-outline', () => confirmAction(false))}
+      </View>;
+    };
 
-                        <View style={styles.amtRow}>
-                          <View>
-                            <Text style={styles.amtLabel}>Deal value</Text>
-                            <Text style={styles.amtValue}>{fmtMoney(item.amount)}</Text>
-                          </View>
-                          <View style={{ alignItems: 'flex-end' }}>
-                            <Text style={styles.amtLabel}>Collected</Text>
-                            <Text style={[styles.amtValue, { color: c.success }]}>{fmtMoney(item.collected)}</Text>
-                          </View>
-                        </View>
+    const generateReceiptForPayment = async (p: Payment, b?: Booking) => {
+      const booking = b || bookings.find((candidate) => candidate.id === p.bookingId);
+      if (!booking) {
+        showAlert('Booking not found', 'Cannot determine buyer for this payment.');
+        return;
+      }
+      try {
+        await previewPaymentReceiptPdf(p, booking, activeSite || undefined);
+      } catch (err) {
+        showAlert('Error', err instanceof Error ? err.message : 'Could not generate receipt');
+      }
+    };
 
-                        <View style={{ marginTop: 10 }}>
-                          <ProgressBar value={pct} tone={done ? 'success' : 'accent'} />
-                          <View style={styles.pctRow}>
-                            <Text style={styles.pctText}>{Math.round(pct)}% collected</Text>
-                            <Text style={styles.pctText}>Bal {fmtMoney(Math.max(0, item.amount - item.collected))}</Text>
-                          </View>
-                        </View>
+    const deleteBooking = (b: Booking) => {
+      showAlert('Delete booking', `Remove booking for ${b.buyerName}?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.deleteBooking(b.id);
+              await load();
+            } catch (e) {
+              showAlert('Error', e instanceof Error ? e.message : 'Could not delete');
+            }
+          },
+        },
+      ]);
+    };
 
-                        <View style={styles.actions}>
-                          <Button
-                            title="Pay"
-                            small
-                            variant="success"
-                            icon="cash-outline"
-                            onPress={() => {
-                              setPayTarget(item);
-                              setPayAmount('');
-                              setPayMode('upi');
-                              setPayBank('State Bank of India');
-                              setPayBranch('');
-                              setPayRef('');
-                              setPayDate(todayStr());
-                              setPayNote('');
-                            }}
-                            style={{ flex: 1 }}
-                          />
-                          <Button
-                            title="Receipt"
-                            small
-                            variant="primary"
-                            icon="receipt-outline"
-                            onPress={() => openReceiptForBooking(item)}
-                            style={{ flex: 1 }}
-                          />
-                          <Button
-                            title="Docs"
-                            small
-                            variant="outline"
-                            icon="folder-open-outline"
-                            onPress={() => openDocModal(item)}
-                            style={{ flex: 1 }}
-                          />
-                          <TouchableOpacity onPress={() => deleteBooking(item)} style={styles.trash}>
-                            <Ionicons name="trash-outline" size={17} color={c.danger} />
-                          </TouchableOpacity>
-                        </View>
+    // Customer CRUD Operations
+    const openNewCustomerModal = () => {
+      setContactBooking(null);
+      setSource(''); setSourceDetail(''); setInterest(''); setBudget(''); setInquiryStage('New');
+      setEditingCustId(null);
+      setCName('');
+      setCNameGujarati('');
+      setCPhone('');
+      setCEmail('');
+      setCPan('');
+      setCAge('');
+      setCOccupation('');
+      setCReligion('હિન્દુ');
+      setCAddress('');
+      setCUnit('');
+      setCNotes('');
+      setCBrokerId('');
+      setCBrokerName('');
+      setShowCustModal(true);
+    };
 
-                        {/* Payment Records Section with individual Receipt button for each and every payment */}
-                        <TouchableOpacity
-                          style={styles.paymentSectionToggle}
-                          onPress={() => toggleBookingPayments(item.id)}
-                          activeOpacity={0.7}
-                        >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Ionicons name="receipt-outline" size={15} color={c.accent} />
-                            <Text style={styles.paymentSectionTitle}>
-                              Payment Records ({bookingPayments.length})
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Text style={{ fontSize: 11, color: c.subtext, fontWeight: '600' }}>
-                              {isExpanded ? 'Hide' : 'View receipts'}
-                            </Text>
-                            <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.subtext} />
-                          </View>
-                        </TouchableOpacity>
+    const openEditCustomerModal = (c: Customer) => {
+      setContactBooking(null);
+      setSource(c.inquirySource || ''); setSourceDetail(c.sourceDetail || ''); setInterest(c.interest || '');
+      setBudget(c.budget ? String(c.budget) : ''); setInquiryStage(c.inquiryStage || 'New');
+      setEditingCustId(c.id);
+      setCName(c.name);
+      setCNameGujarati(c.nameGujarati || '');
+      setCPhone(c.phone || '');
+      setCEmail(c.email || '');
+      setCPan(c.pan || '');
+      setCAge(c.age || '');
+      setCOccupation(c.occupation || '');
+      setCReligion(c.religion || 'હિન્દુ');
+      setCAddress(c.address || '');
+      setCUnit(c.unitRef || '');
+      setCNotes(c.notes || '');
+      setCBrokerId(c.brokerId || '');
+      setCBrokerName(c.brokerName || '');
+      setShowCustModal(true);
+    };
 
-                        {isExpanded && (
-                          <View style={styles.paymentListContainer}>
-                            {bookingPayments.length === 0 ? (
-                              <Text style={styles.noPaymentsText}>
-                                No payments recorded yet. Tap "Pay" above to record a payment.
-                              </Text>
-                            ) : (
-                              bookingPayments.map((p) => (
-                                <View key={p.id} style={styles.paymentRecordCard}>
-                                  <View style={{ flex: 1, marginRight: 8 }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                      <Text style={styles.payRecordAmt}>{fmtMoney(p.amount)}</Text>
-                                      <Badge label={p.mode.toUpperCase()} tone="accent" />
-                                      <Text style={styles.payRecordDate}>{fmtDate(p.date)}</Text>
-                                    </View>
-                                    {(p.bankName || p.bankBranch || p.refNo || p.note) ? (
-                                      <View style={{ marginTop: 4 }}>
-                                        {p.bankName ? (
-                                          <Text style={styles.payRecordBank}>
-                                            🏦 {p.bankName}
-                                            {p.bankBranch ? ` • Branch: ${p.bankBranch}` : ''}
-                                          </Text>
-                                        ) : null}
-                                        {p.refNo ? (
-                                          <Text style={styles.payRecordRef}>Ref: {p.refNo}</Text>
-                                        ) : p.note ? (
-                                          <Text style={styles.payRecordRef}>{p.note}</Text>
-                                        ) : null}
-                                      </View>
-                                    ) : null}
-                                  </View>
-                                  {paymentActions(p, item)}
-                                </View>
-                              ))
-                            )}
-                          </View>
-                        )}
-                      </Card>
-                    );
-                  }}
-                  ListEmptyComponent={
-                    loading ? (
-                      <View style={{ gap: 10 }}>
-                        {[0, 1, 2].map((i) => (
-                          <Skeleton key={i} height={160} />
-                        ))}
-                      </View>
-                    ) : (
-                      <View style={{ paddingTop: 20 }}>
-                        <Empty icon="pricetags-outline" title={query ? "No matching bookings" : "No bookings"} subtitle={query ? "Try another buyer, unit, phone or status." : "Tap + to add the first unit booking."} />
-                      </View>
-                    )
-                  }
-                />
-              ) : (
-                /* Tab 3: Customers Data (CRUD) */
-                <View style={{ flex: 1 }}>
-                  {/* Search and Add customer toolbar */}
-                  <View style={styles.custToolbar}>
-                    <SalesSearch value={custSearch} onChange={setCustSearch} placeholder="Search name, phone, broker, source…" />
-                    <TouchableOpacity style={styles.addCustBtn} onPress={openNewCustomerModal}>
-                      <Ionicons name="person-add" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                      <Text style={styles.addCustBtnText}>Add</Text>
+    const saveCustomer = async () => {
+      if (!activeSiteId) return;
+      if (!cName.trim()) {
+        showAlert('Missing name', 'Please enter customer name.');
+        return;
+      }
+      setCustBusy(true);
+      try {
+        const details = {
+          name: cName.trim(),
+          nameGujarati: cNameGujarati.trim(),
+          phone: cPhone.trim(),
+          email: cEmail.trim(),
+          pan: cPan.trim(),
+          age: cAge.trim(),
+          occupation: cOccupation.trim(),
+          religion: cReligion.trim(),
+          address: cAddress.trim(),
+          notes: cNotes.trim(),
+          unitRef: cUnit.trim(),
+          brokerId: cBrokerId,
+          brokerName: cBrokerName,
+          ...(contactBooking ? {} : { inquirySource: source, sourceDetail: sourceDetail.trim(), budget: Number(budget.replace(/,/g, '')), interest, inquiryStage }),
+        };
+        if (details.budget !== undefined && (!Number.isFinite(details.budget) || details.budget < 0)) throw new Error('Enter a valid expected budget.');
+        if (contactBooking) await api.editBookingContact(contactBooking.id, details);
+        else if (editingCustId) await api.updateCustomer(editingCustId, details);
+        else await api.createCustomer(activeSiteId, { ...details, siteId: activeSiteId });
+        setShowCustModal(false);
+        await load();
+      } catch (e) {
+        showAlert('Error', e instanceof Error ? e.message : 'Could not save customer');
+      } finally {
+        setCustBusy(false);
+      }
+    };
+
+    const deleteCustomer = (cust: Customer) => {
+      showAlert('Delete Customer', `Are you sure you want to delete customer "${cust.name}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.deleteCustomer(cust.id);
+              await load();
+            } catch (e) {
+              showAlert('Error', e instanceof Error ? e.message : 'Could not delete customer');
+            }
+          },
+        },
+      ]);
+    };
+
+    // Customer Proofs (PAN & Aadhaar) CRUD and Print
+    const uploadCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
+      try {
+        const picked = await DocumentPicker.getDocumentAsync({
+          type: ['image/*', 'application/pdf'],
+          copyToCacheDirectory: true,
+        });
+        if (picked.canceled || !picked.assets || !picked.assets[0]) return;
+        const file = picked.assets[0];
+        let dataUrl = file.uri;
+        if (Platform.OS === 'web' && (file as any).file) {
+          const reader = new FileReader();
+          dataUrl = await new Promise<string>((resolve) => {
+            reader.onload = () => resolve(reader.result as string);
+            reader.readAsDataURL((file as any).file);
+          });
+        } else {
+          try {
+            const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+            const mime = file.mimeType || (file.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+            dataUrl = `data:${mime};base64,${base64}`;
+          } catch {
+            dataUrl = file.uri;
+          }
+        }
+        const newProof: ProofDoc = {
+          id: `proof-${Date.now()}`,
+          type,
+          name: file.name || (type === 'pan' ? 'PAN_Card' : 'Aadhaar_Card'),
+          dataUrl,
+          uploadedAt: new Date().toISOString(),
+        };
+        const existingProofs = (booking.proofs || []).filter((p) => p.type !== type);
+        const updatedProofs = [...existingProofs, newProof];
+        const updateData: Partial<Booking> = {
+          proofs: updatedProofs,
+          ...(type === 'pan' ? { panProof: dataUrl } : { aadhaarProof: dataUrl }),
+        };
+        await api.updateBooking(booking.id, updateData);
+        await load();
+        if (docTarget?.id === booking.id) {
+          setDocTarget({ ...docTarget, ...updateData });
+        }
+        showAlert('Success', `${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof saved.`);
+      } catch (err) {
+        showAlert('Upload error', err instanceof Error ? err.message : 'Could not upload proof');
+      }
+    };
+
+    const deleteCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
+      showAlert('Delete proof', `Remove ${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const updatedProofs = (booking.proofs || []).filter((p) => p.type !== type);
+              const updateData: Partial<Booking> = {
+                proofs: updatedProofs,
+                ...(type === 'pan' ? { panProof: '' } : { aadhaarProof: '' }),
+              };
+              await api.updateBooking(booking.id, updateData);
+              await load();
+              if (docTarget?.id === booking.id) {
+                setDocTarget({ ...docTarget, ...updateData });
+              }
+            } catch (err) {
+              showAlert('Delete error', err instanceof Error ? err.message : 'Could not delete proof');
+            }
+          },
+        },
+      ]);
+    };
+
+    const printCustomerProof = async (booking: Booking, type: 'pan' | 'aadhaar') => {
+      const proof =
+        (booking.proofs || []).find((p) => p.type === type) ||
+        (type === 'pan' && booking.panProof
+          ? { dataUrl: booking.panProof, name: 'PAN Card' }
+          : type === 'aadhaar' && booking.aadhaarProof
+            ? { dataUrl: booking.aadhaarProof, name: 'Aadhaar Card' }
+            : null);
+
+      if (!proof || !proof.dataUrl) {
+        showAlert('No proof document', `Please upload ${type === 'pan' ? 'PAN Card' : 'Aadhaar Card'} proof first.`);
+        return;
+      }
+
+      try {
+        await printProofDocument(
+          `${type === 'pan' ? 'PAN Card Proof' : 'Aadhaar Card Proof'} - ${booking.buyerName}`,
+          proof.dataUrl,
+          `Customer: ${booking.buyerName} • Unit: ${booking.unitRef || '—'}`
+        );
+      } catch (err) {
+        showAlert('Print error', err instanceof Error ? err.message : 'Could not open print preview');
+      }
+    };
+
+    // Receipt Modal Openers
+    const openReceiptForBooking = (b: Booking) => {
+      const bookingPayments = payments.filter((p) => p.bookingId === b.id);
+      const lastPayment = bookingPayments.find(p => !p.reversed && !p.receiptDeleted);
+      const amt = lastPayment ? lastPayment.amount : (b.collected > 0 ? b.collected : (b.tokenAmount > 0 ? b.tokenAmount : b.amount));
+      setReceiptTarget({
+        buyerName: b.buyerName,
+        unitRef: b.unitRef,
+        amount: amt,
+        bookingId: b.id,
+      });
+      setRecAmount(String(amt));
+      setRecNo(lastPayment?.receiptSerial != null ? receiptNumber(lastPayment.receiptSerial) : '');
+      setRecBranch(lastPayment?.bankBranch || '');
+      setRecMode(lastPayment?.mode || 'bank');
+      setRecBank(lastPayment?.bankName || 'State Bank of India');
+      setRecRef(lastPayment?.refNo ? `Ref: ${lastPayment.refNo}` : 'RTGS / NEFT Transfer');
+      setRecDate(toDDMMYYYY(lastPayment?.date) || todayDDMMYYYY());
+      setRecChequeDate(toDDMMYYYY(lastPayment?.chequeDate || lastPayment?.date) || todayDDMMYYYY());
+    };
+
+    const previewReceipt = async () => {
+      if (!receiptTarget) return;
+      const amt = Number(recAmount) || 0;
+      setRecBusy(true);
+      try {
+        let finalSerial = 1;
+        if (recNo.trim()) {
+          finalSerial = parseInt(recNo.trim(), 10) || 1;
+        } else {
+          const serialRes = await api.nextReceiptSerial(activeSiteId || receiptTarget.bookingId || 'project');
+          finalSerial = serialRes.serial;
+        }
+        await previewReceiptPdf({
+          date: toDDMMYYYY(recDate),
+          receiptNo: receiptNumber(finalSerial),
+          buyerName: receiptTarget.buyerName,
+          amount: amt,
+          paymentMode: `${recMode.toUpperCase()}${recRef.trim() ? ' - ' + recRef.trim() : ''}`,
+          bankName: recBank.trim(),
+          bankBranch: recBranch.trim() || '',
+          txDate: toDDMMYYYY(recChequeDate || recDate),
+          chequeDate: toDDMMYYYY(recChequeDate || recDate),
+        });
+        setReceiptTarget(null);
+      } catch (e) {
+        showAlert('Error', e instanceof Error ? e.message : 'Could not generate receipt');
+      } finally {
+        setRecBusy(false);
+      }
+    };
+
+    const genDoc = async (kind: 'agreement' | 'deed') => {
+      if (!docTarget || !activeSite) return;
+      const b = { ...docTarget, buyerName: docNameGujarati || docTarget.buyerName, buyerPhone: docPhone.trim() };
+      setDocBusy(true);
+      try {
+        const jointBuyers: JointBuyer[] = [];
+        if (hasBuyer2 && b2NameGujarati.trim()) {
+          jointBuyers.push({
+            name: b2NameGujarati.trim(),
+            nameEnglish: b2NameEnglish.trim().toUpperCase(),
+            pan: b2Pan.trim(),
+            age: b2Age.trim() || 'પુખ્ત',
+            occupation: b2Occupation.trim(),
+            religion: b2Religion.trim(),
+            address: b2Address.trim() || docAddress.trim(),
+          });
+        }
+        if (hasBuyer3 && b3NameGujarati.trim()) {
+          jointBuyers.push({
+            name: b3NameGujarati.trim(),
+            nameEnglish: b3NameEnglish.trim().toUpperCase(),
+            pan: b3Pan.trim(),
+            age: b3Age.trim() || 'પુખ્ત',
+            occupation: b3Occupation.trim(),
+            religion: b3Religion.trim(),
+            address: b3Address.trim() || docAddress.trim(),
+          });
+        }
+
+        const overrides = {
+          buyerName: docNameGujarati.trim() || b.buyerName,
+          buyerNameEnglish: docNameEnglish.trim().toUpperCase(),
+          buyerPan: docPan.trim() || undefined,
+          buyerAge: docAge.trim() || undefined,
+          buyerOccupation: docOccupation.trim() || undefined,
+          buyerReligion: docReligion.trim() || undefined,
+          buyerAddress: docAddress.trim() || undefined,
+          jointBuyers,
+        };
+
+        if (kind === 'agreement') {
+          await previewAgreementPdf(b, activeSite, undefined, undefined, overrides);
+        } else {
+          await previewDeedPdf(b, activeSite, undefined, undefined, overrides);
+        }
+        setDocTarget(null);
+      } catch (e) {
+        showAlert('Error', e instanceof Error ? e.message : 'Could not generate document');
+      } finally {
+        setDocBusy(false);
+      }
+    };
+
+    const pickAndImportXlsx = async () => {
+      try {
+        const picked = await DocumentPicker.getDocumentAsync({
+          type: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'],
+          copyToCacheDirectory: Platform.OS !== 'android',
+        });
+        if (picked.canceled || !picked.assets || picked.assets.length === 0) return;
+        const asset = picked.assets[0];
+        setImporting(true);
+        setImportProgress('Reading file…');
+        setImportCreated(0);
+        setImportErrors([]);
+
+        const buf = Platform.OS === 'web'
+          ? await (asset.file ?? await (await fetch(asset.uri)).blob()).arrayBuffer()
+          : await new ExpoFile(asset.uri).arrayBuffer();
+
+        const { rows, errors } = await parseBookingsXlsx(buf);
+        if (rows.length === 0 && errors.length === 0) {
+          showAlert('No data', 'Could not find any rows in the spreadsheet.');
+          setImporting(false);
+          return;
+        }
+        setImportProgress(`Parsed ${rows.length} rows. Importing…`);
+
+        if (!activeSiteId) return;
+        const { created, errors: importErrors } = await api.importBookings(
+          activeSiteId,
+          rows.map((r: BookingRow) => ({
+            buyerName: r.buyerName,
+            buyerPhone: r.buyerPhone,
+            unitRef: r.unitRef,
+            amount: r.amount,
+            tokenAmount: r.tokenAmount,
+            status: r.status,
+          })),
+        );
+
+        setImportCreated(created.length);
+        setImportErrors(importErrors);
+        setImportProgress('Done');
+        await load();
+        if (importErrors.length > 0) {
+          showAlert('Import complete', `Imported ${created.length} rows. ${importErrors.length} errors — see log.`);
+        } else {
+          showAlert('Import complete', `Successfully imported ${created.length} flats/shops.`);
+        }
+      } catch (e) {
+        showAlert('Import failed', e instanceof Error ? e.message : 'Unknown error');
+      } finally {
+        setImporting(false);
+      }
+    };
+
+    // Filtered customers
+    const leads = customers.filter(customer => !bookings.some(b => b.status !== 'cancelled' && isBookingContact(customer, b)));
+    const filteredCustomers = leads.filter((cust) => {
+      if (selectedBrokerFilter && selectedBrokerFilter !== 'All') {
+        if (selectedBrokerFilter === '__direct__') {
+          if (cust.brokerId || cust.brokerName || (cust.inquirySource && cust.inquirySource.toLowerCase() === 'broker')) return false;
+        } else {
+          const matchesId = cust.brokerId === selectedBrokerFilter;
+          const matchesName = cust.brokerName?.toLowerCase() === selectedBrokerFilter.toLowerCase() ||
+            cust.sourceDetail?.toLowerCase() === selectedBrokerFilter.toLowerCase();
+          if (!matchesId && !matchesName) return false;
+        }
+      }
+      if (!custSearch.trim()) return true;
+      const q = custSearch.toLowerCase();
+      return [
+        cust.name,
+        cust.nameGujarati,
+        cust.nameEnglish,
+        cust.phone,
+        cust.pan,
+        cust.unitRef,
+        cust.address,
+        cust.email,
+        cust.inquirySource,
+        cust.sourceDetail,
+        cust.interest,
+        cust.inquiryStage,
+        cust.brokerName,
+      ].some(value => value?.toLowerCase().includes(q.trim()));
+    });
+
+    return (
+      <View style={{ flex: 1 }}>
+        <ScreenGradient>
+          <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+            <ScreenHeader title="Sales" subtitle={activeSite?.name || 'No site selected'} />
+            <SiteBar />
+
+            {!activeSiteId ? (
+              <NoActiveSite />
+            ) : (
+              <>
+                {/* Screen Tabs */}
+                <View style={styles.tabs}>
+                  {(['inventory', 'bookings', 'customers'] as const).map((t) => (
+                    <TouchableOpacity
+                      key={t}
+                      style={[styles.tab, tab === t && styles.tabActive]}
+                      onPress={() => setTab(t)}
+                    >
+                      <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>
+                        {t === 'inventory'
+                          ? 'Flats & Shops'
+                          : t === 'bookings'
+                            ? `Bookings (${bookings.length})`
+                            : `Leads (${leads.length})`}
+                      </Text>
                     </TouchableOpacity>
-                  </View>
+                  ))}
+                </View>
 
-                  {/* Broker Filter Chips with Lead counts */}
-                  <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 6 }}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                      <TouchableOpacity
-                        style={[styles.modeChip, selectedBrokerFilter === 'All' && styles.modeChipActive]}
-                        onPress={() => setSelectedBrokerFilter('All')}
-                      >
-                        <Text style={[styles.modeText, selectedBrokerFilter === 'All' && styles.modeTextActive]}>
-                          All Leads ({leads.length})
-                        </Text>
-                      </TouchableOpacity>
-                      {brokers.map((b) => {
-                        const count = leads.filter(l => l.brokerId === b.id || l.brokerName?.toLowerCase() === b.name.toLowerCase() || l.sourceDetail?.toLowerCase() === b.name.toLowerCase()).length;
-                        const isSel = selectedBrokerFilter === b.id;
-                        return (
-                          <TouchableOpacity
-                            key={b.id}
-                            style={[styles.modeChip, isSel && styles.modeChipActive]}
-                            onPress={() => setSelectedBrokerFilter(isSel ? 'All' : b.id)}
-                          >
-                            <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
-                              🤝 {b.name} ({count})
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                      <TouchableOpacity
-                        style={[styles.modeChip, selectedBrokerFilter === '__direct__' && styles.modeChipActive]}
-                        onPress={() => setSelectedBrokerFilter(selectedBrokerFilter === '__direct__' ? 'All' : '__direct__')}
-                      >
-                        <Text style={[styles.modeText, selectedBrokerFilter === '__direct__' && styles.modeTextActive]}>
-                          Direct ({leads.filter(l => !l.brokerId && !l.brokerName && (!l.inquirySource || l.inquirySource.toLowerCase() !== 'broker')).length})
-                        </Text>
-                      </TouchableOpacity>
-                    </ScrollView>
-                  </View>
-
-                  {/* Customer List */}
+                {/* Tab 1: Flats & Shops Inventory */}
+                {tab === 'inventory' ? (
+                  <InventoryView
+                    siteId={activeSiteId}
+                    siteName={activeSite?.name || 'Santora'}
+                    onBookUnit={handleBookUnitFromInventory}
+                    onInventoryUpdated={load}
+                  />
+                ) : tab === 'bookings' ? (
+                  /* Tab 2: Bookings */
                   <FlatList
-                    data={filteredCustomers}
-                    keyExtractor={(cust) => cust.id}
-                    contentContainerStyle={{ padding: 20, paddingTop: 6, gap: 12, paddingBottom: 50 }}
+                    data={matchingBookings}
+                    keyExtractor={(b) => b.id}
+                    contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 12, paddingBottom: 40 }}
                     showsVerticalScrollIndicator={false}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
-                    renderItem={({ item }) => {
-                      const initials = item.name
-                        .split(' ')
-                        .map((n) => n[0])
-                        .slice(0, 2)
-                        .join('')
-                        .toUpperCase();
-
-                      return (
-                        <Card style={{ gap: 10 }}>
-                          {/* Customer Header */}
-                          <View style={styles.custHeader}>
-                            <View style={styles.custAvatar}>
-                              <Text style={styles.custAvatarText}>{initials || 'CU'}</Text>
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <Text style={styles.custName}>{item.name}</Text>
-                                {item.unitRef ? (
-                                  <Badge label={`Unit ${item.unitRef}`} tone="accent" />
-                                ) : null}
+                    ListHeaderComponent={
+                      <View style={{ gap: 12 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><SalesSearch value={bookingSearch} onChange={setBookingSearch} placeholder="Search buyer, unit, phone or status" />
+                          <TouchableOpacity style={styles.addCustBtn} accessibilityRole="button"
+                            accessibilityLabel={showBookingForm ? 'Cancel new booking' : 'New booking'}
+                            onPress={() => setShowBookingForm(!showBookingForm)}>
+                            <Ionicons name={showBookingForm ? 'close' : 'add'} size={16} color="#fff" style={{ marginRight: 6 }} />
+                            <Text style={styles.addCustBtnText}>{showBookingForm ? 'Cancel' : 'Add'}</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {showBookingForm ? (
+                          <Card style={{ gap: 12, marginBottom: 4 }}>
+                            <Text style={styles.formTitle}>New booking</Text>
+                            <Field label="Buyer name">
+                              <TextInput value={bName} onChangeText={setBName} placeholder="Full name" />
+                            </Field>
+                            <View style={styles.formRow}>
+                              <View style={{ flex: 1 }}>
+                                <Field label="Phone" hint={mobileError(bPhone)}>
+                                  <TextInput
+                                    value={bPhone}
+                                    onChangeText={setBPhone}
+                                    placeholder="98xxxxxxxx"
+                                    keyboardType="phone-pad"
+                                  />
+                                </Field>
                               </View>
-                              <Text style={styles.custPhone}>
-                                <Ionicons name="call-outline" size={12} color={c.subtext} /> {item.phone || 'No phone'}
+                              <View style={{ flex: 1 }}>
+                                <Field label="Unit ref">
+                                  <TextInput value={bUnit} onChangeText={setBUnit} placeholder="A-302" />
+                                </Field>
+                              </View>
+                            </View>
+                            <View style={styles.formRow}>
+                              <View style={{ flex: 1 }}>
+                                <Field label="Amount (₹)">
+                                  <TextInput value={bAmount} onChangeText={setBAmount} placeholder="0" keyboardType="numeric" />
+                                </Field>
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Field label="Token (₹)">
+                                  <TextInput value={bToken} onChangeText={setBToken} placeholder="0" keyboardType="numeric" />
+                                </Field>
+                              </View>
+                            </View>
+                            <Button title="Create booking" onPress={createBooking} disabled={!!mobileError(bPhone)} loading={formBusy} icon="checkmark" />
+                          </Card>
+                        ) : null}</View>
+                    }
+                    renderItem={({ item }) => {
+                      const pct = item.amount > 0 ? Math.min(100, (item.collected / item.amount) * 100) : 0;
+                      const done = pct >= 100;
+                      const bookingPayments = payments.filter((p) => p.bookingId === item.id);
+                      const isExpanded = !!expandedBookingPayments[item.id];
+                      return (
+                        <Card>
+                          <View style={styles.bTop}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.buyer}>{item.buyerName}</Text>
+                              <Text style={styles.bMeta}>
+                                Unit {item.unitRef || '—'} {item.buyerPhone ? `• ${item.buyerPhone}` : ''}
                               </Text>
                             </View>
-                          </View>
-
-                          {item.brokerName ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Badge label={`🤝 Broker: ${item.brokerName}`} tone="accent" />
+                            <View style={{ flexDirection: 'row' }}>
+                              {(['Edit buyer', 'Call', 'WhatsApp'] as const).map((action, i) => <TouchableOpacity key={action}
+                                accessibilityRole="button" accessibilityLabel={action + ' ' + item.buyerName} style={{ padding: 8 }}
+                                onPress={() => {
+                                  if (i === 0) {
+                                    const customer = customers.find(c => isBookingContact(c, item));
+                                    if (customer) openEditCustomerModal(customer); else openNewCustomerModal();
+                                    setContactBooking(item); setCName(item.buyerName); setCPhone(item.buyerPhone); setCUnit(item.unitRef); return;
+                                  }
+                                  if (!item.buyerPhone || mobileError(item.buyerPhone)) { showAlert('Mobile number needed', 'Edit the buyer to enter a valid mobile number.'); return }
+                                  const number = '91' + item.buyerPhone.replace(/\D/g, '').slice(-10);
+                                  Linking.openURL(i === 1 ? 'tel:+' + number : 'https://wa.me/' + number).catch(() => showAlert('Could not open', action + ' is unavailable on this device.'));
+                                }}><Ionicons name={i === 0 ? 'pencil-outline' : i === 1 ? 'call-outline' : 'logo-whatsapp'} size={18} color={c.accent} /></TouchableOpacity>)}
                             </View>
-                          ) : null}
-
-                          {[item.inquiryStage,item.inquirySource,item.sourceDetail,item.interest,item.budget?fmtMoney(item.budget):''].some(Boolean) &&
-                            <Text style={styles.bMeta}>{[item.inquiryStage,item.inquirySource,item.sourceDetail,item.interest,item.budget?'Budget '+fmtMoney(item.budget):''].filter(Boolean).join(' · ')}</Text>}
-                          {/* Customer Details Pill / Grid */}
-                          <View style={styles.custDetailGrid}>
-                            {item.email ? (
-                              <View style={styles.detailItem}>
-                                <Ionicons name="mail-outline" size={13} color={c.subtext} />
-                                <Text style={styles.detailText}>{item.email}</Text>
-                              </View>
-                            ) : null}
-                            {item.pan ? (
-                              <View style={styles.detailItem}>
-                                <Ionicons name="card-outline" size={13} color={c.accent} />
-                                <Text style={[styles.detailText, { fontWeight: '700' }]}>PAN: {item.pan}</Text>
-                              </View>
-                            ) : null}
-                            {item.age || item.occupation ? (
-                              <View style={styles.detailItem}>
-                                <Ionicons name="briefcase-outline" size={13} color={c.subtext} />
-                                <Text style={styles.detailText}>
-                                  {item.age ? `Age: ${item.age} yrs` : ''}
-                                  {item.age && item.occupation ? ' • ' : ''}
-                                  {item.occupation || ''}
-                                </Text>
-                              </View>
-                            ) : null}
-                            {item.address ? (
-                              <View style={styles.detailItem}>
-                                <Ionicons name="location-outline" size={13} color={c.subtext} />
-                                <Text style={styles.detailText} numberOfLines={1}>{item.address}</Text>
-                              </View>
-                            ) : null}
                           </View>
 
-                          {item.notes ? (
-                            <Text style={styles.custNotes}>Note: {item.notes}</Text>
-                          ) : null}
+                          <View style={styles.amtRow}>
+                            <View>
+                              <Text style={styles.amtLabel}>Deal value</Text>
+                              <Text style={styles.amtValue}>{fmtMoney(item.amount)}</Text>
+                            </View>
+                            <View style={{ alignItems: 'flex-end' }}>
+                              <Text style={styles.amtLabel}>Collected</Text>
+                              <Text style={[styles.amtValue, { color: c.success }]}>{fmtMoney(item.collected)}</Text>
+                            </View>
+                          </View>
 
-                          {/* Customer Actions */}
+                          <View style={{ marginTop: 10 }}>
+                            <ProgressBar value={pct} tone={done ? 'success' : 'accent'} />
+                            <View style={styles.pctRow}>
+                              <Text style={styles.pctText}>{Math.round(pct)}% collected</Text>
+                              <Text style={styles.pctText}>Bal {fmtMoney(Math.max(0, item.amount - item.collected))}</Text>
+                            </View>
+                          </View>
+
                           <View style={styles.actions}>
                             <Button
-                              title="Edit"
+                              title="Pay"
                               small
-                              variant="outline"
-                              icon="create-outline"
-                              onPress={() => openEditCustomerModal(item)}
+                              variant="success"
+                              icon="cash-outline"
+                              onPress={() => {
+                                setPayTarget(item);
+                                setPayAmount('');
+                                setPayMode('upi');
+                                setPayBank('State Bank of India');
+                                setPayBranch('');
+                                setPayRef('');
+                                setPayDate(todayStr());
+                                setPayNote('');
+                              }}
                               style={{ flex: 1 }}
                             />
-                            <TouchableOpacity onPress={() => deleteCustomer(item)} style={styles.trash}>
+                            <Button
+                              title="Receipt"
+                              small
+                              variant="primary"
+                              icon="receipt-outline"
+                              onPress={() => openReceiptForBooking(item)}
+                              style={{ flex: 1 }}
+                            />
+                            <Button
+                              title="Docs"
+                              small
+                              variant="outline"
+                              icon="folder-open-outline"
+                              onPress={() => openDocModal(item)}
+                              style={{ flex: 1 }}
+                            />
+                            <TouchableOpacity onPress={() => deleteBooking(item)} style={styles.trash}>
                               <Ionicons name="trash-outline" size={17} color={c.danger} />
                             </TouchableOpacity>
                           </View>
 
+                          {/* Payment Records Section with individual Receipt button for each and every payment */}
+                          <TouchableOpacity
+                            style={styles.paymentSectionToggle}
+                            onPress={() => toggleBookingPayments(item.id)}
+                            activeOpacity={0.7}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Ionicons name="receipt-outline" size={15} color={c.accent} />
+                              <Text style={styles.paymentSectionTitle}>
+                                Payment Records ({bookingPayments.length})
+                              </Text>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Text style={{ fontSize: 11, color: c.subtext, fontWeight: '600' }}>
+                                {isExpanded ? 'Hide' : 'View receipts'}
+                              </Text>
+                              <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.subtext} />
+                            </View>
+                          </TouchableOpacity>
+
+                          {isExpanded && (
+                            <View style={styles.paymentListContainer}>
+                              {bookingPayments.length === 0 ? (
+                                <Text style={styles.noPaymentsText}>
+                                  No payments recorded yet. Tap "Pay" above to record a payment.
+                                </Text>
+                              ) : (
+                                bookingPayments.map((p) => (
+                                  <View key={p.id} style={styles.paymentRecordCard}>
+                                    <View style={{ flex: 1, marginRight: 8 }}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                        <Text style={styles.payRecordAmt}>{fmtMoney(p.amount)}</Text>
+                                        <Badge label={p.mode.toUpperCase()} tone="accent" />
+                                        <Text style={styles.payRecordDate}>{fmtDate(p.date)}</Text>
+                                      </View>
+                                      {(p.bankName || p.bankBranch || p.refNo || p.note) ? (
+                                        <View style={{ marginTop: 4 }}>
+                                          {p.bankName ? (
+                                            <Text style={styles.payRecordBank}>
+                                              🏦 {p.bankName}
+                                              {p.bankBranch ? ` • Branch: ${p.bankBranch}` : ''}
+                                            </Text>
+                                          ) : null}
+                                          {p.refNo ? (
+                                            <Text style={styles.payRecordRef}>Ref: {p.refNo}</Text>
+                                          ) : p.note ? (
+                                            <Text style={styles.payRecordRef}>{p.note}</Text>
+                                          ) : null}
+                                        </View>
+                                      ) : null}
+                                    </View>
+                                    {paymentActions(p, item)}
+                                  </View>
+                                ))
+                              )}
+                            </View>
+                          )}
                         </Card>
                       );
                     }}
@@ -1257,493 +1116,246 @@ export default function SalesScreen(): React.ReactElement {
                       loading ? (
                         <View style={{ gap: 10 }}>
                           {[0, 1, 2].map((i) => (
-                            <Skeleton key={i} height={140} />
+                            <Skeleton key={i} height={160} />
                           ))}
                         </View>
                       ) : (
-                        <View style={{ paddingTop: 30 }}>
-                          <Empty
-                            icon="people-outline"
-                            title="No leads found"
-                            subtitle={custSearch ? 'No leads match your search.' : 'Tap "Add" to record a new inquiry.'}
-                          />
+                        <View style={{ paddingTop: 20 }}>
+                          <Empty icon="pricetags-outline" title={query ? "No matching bookings" : "No bookings"} subtitle={query ? "Try another buyer, unit, phone or status." : "Tap + to add the first unit booking."} />
                         </View>
                       )
                     }
                   />
-                </View>
-              )}
-            </>
-          )}
-        </SafeAreaView>
-      </ScreenGradient>
+                ) : (
+                  /* Tab 3: Customers Data (CRUD) */
+                  <View style={{ flex: 1 }}>
+                    {/* Search and Add customer toolbar */}
+                    <View style={styles.custToolbar}>
+                      <SalesSearch value={custSearch} onChange={setCustSearch} placeholder="Search name, phone, broker, source…" />
+                      <TouchableOpacity style={styles.addCustBtn} onPress={openNewCustomerModal}>
+                        <Ionicons name="person-add" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                        <Text style={styles.addCustBtnText}>Add</Text>
+                      </TouchableOpacity>
+                    </View>
 
-      {/* Customer Create / Edit Modal */}
-      <Modal visible={showCustModal} transparent animationType="slide" onRequestClose={() => setShowCustModal(false)}>
-        <View style={[styles.overlay, desktop && desktopOverlay]}>
-          <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '88%' }]}>
-            <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>{contactBooking ? 'Edit buyer details' : editingCustId ? 'Edit lead' : 'New inquiry'}</Text>
-              <TouchableOpacity onPress={() => setShowCustModal(false)}>
-                <Ionicons name="close" size={24} color={c.subtext} />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.sheetSub}>
-              {contactBooking ? 'Update the contact for this booking.' : 'Record contact details and property preferences.'}
-            </Text>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
-              <Field label="Full Name *">
-                <TextInput value={cName} onChangeText={setCName} placeholder="e.g. Ramesh Govindbhai Patel" />
-              </Field>
-
-              <Field label="Name in Gujarati / પૂરું નામ ગુજરાતીમાં">
-                <TextInput value={cNameGujarati} onChangeText={setCNameGujarati} placeholder="દા.ત. રમેશભાઈ ગોવિંદભાઈ પટેલ" />
-              </Field>
-
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Phone Number" hint={mobileError(cPhone)}>
-                    <TextInput
-                      value={cPhone}
-                      onChangeText={setCPhone}
-                      placeholder="98xxxxxxxx"
-                      keyboardType="phone-pad"
-                    />
-                  </Field>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="Allotted Unit">
-                    <TextInput editable={!contactBooking} value={cUnit} onChangeText={setCUnit} placeholder="e.g. A-201" />
-                  </Field>
-                </View>
-              </View>
-
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Email">
-                    <TextInput
-                      value={cEmail}
-                      onChangeText={setCEmail}
-                      placeholder="name@email.com"
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                    />
-                  </Field>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="PAN Card No." hint={panError(cPan)}>
-                    <TextInput
-                      value={cPan}
-                      onChangeText={text => setCPan(text.toUpperCase())}
-                      placeholder="ABCDE1234F"
-                      autoCapitalize="characters"
-                    />
-                  </Field>
-                </View>
-              </View>
-
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Age (Years)">
-                    <AgeDropdownInput value={cAge} onChange={setCAge} placeholder="૪૦" />
-                  </Field>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="Occupation / Trade">
-                    <OccupationInput value={cOccupation} onChange={setCOccupation} />
-                  </Field>
-                </View>
-              </View>
-
-              <Field label="Religion / ધર્મ">
-                <ReligionDropdownInput value={cReligion} onChange={setCReligion} />
-              </Field>
-
-              <Field label="Residential Address">
-                <TextInput
-                  value={cAddress}
-                  onChangeText={setCAddress}
-                  placeholder="અમદાવાદ, ગુજરાત"
-                />
-              </Field>
-
-              {!contactBooking && <>
-                <Field label="Referred by Broker">
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                    <TouchableOpacity
-                      style={[styles.modeChip, !cBrokerId && !cBrokerName && styles.modeChipActive]}
-                      onPress={() => {
-                        setCBrokerId('');
-                        setCBrokerName('');
-                      }}
-                    >
-                      <Text style={[styles.modeText, !cBrokerId && !cBrokerName && styles.modeTextActive]}>
-                        Direct (No Broker)
-                      </Text>
-                    </TouchableOpacity>
-                    {brokers.map((b) => {
-                      const isSel = cBrokerId === b.id || cBrokerName.toLowerCase() === b.name.toLowerCase();
-                      return (
+                    {/* Broker Filter Chips with Lead counts */}
+                    <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 6 }}>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                         <TouchableOpacity
-                          key={b.id}
-                          style={[styles.modeChip, isSel && styles.modeChipActive]}
-                          onPress={() => {
-                            setCBrokerId(b.id);
-                            setCBrokerName(b.name);
-                            setSource('Broker');
-                            setSourceDetail(b.name);
-                          }}
+                          style={[styles.modeChip, selectedBrokerFilter === 'All' && styles.modeChipActive]}
+                          onPress={() => setSelectedBrokerFilter('All')}
                         >
-                          <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
-                            🤝 {b.name}
+                          <Text style={[styles.modeText, selectedBrokerFilter === 'All' && styles.modeTextActive]}>
+                            All Leads ({leads.length})
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                  <TextInput
-                    value={cBrokerName}
-                    onChangeText={(text) => {
-                      setCBrokerName(text);
-                      const match = brokers.find((b) => b.name.toLowerCase() === text.trim().toLowerCase());
-                      setCBrokerId(match ? match.id : '');
-                      if (text.trim()) {
-                        setSource('Broker');
-                        setSourceDetail(text.trim());
+                        {brokers.map((b) => {
+                          const count = leads.filter(l => l.brokerId === b.id || l.brokerName?.toLowerCase() === b.name.toLowerCase() || l.sourceDetail?.toLowerCase() === b.name.toLowerCase()).length;
+                          const isSel = selectedBrokerFilter === b.id;
+                          return (
+                            <TouchableOpacity
+                              key={b.id}
+                              style={[styles.modeChip, isSel && styles.modeChipActive]}
+                              onPress={() => setSelectedBrokerFilter(isSel ? 'All' : b.id)}
+                            >
+                              <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
+                                🤝 {b.name} ({count})
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                        <TouchableOpacity
+                          style={[styles.modeChip, selectedBrokerFilter === '__direct__' && styles.modeChipActive]}
+                          onPress={() => setSelectedBrokerFilter(selectedBrokerFilter === '__direct__' ? 'All' : '__direct__')}
+                        >
+                          <Text style={[styles.modeText, selectedBrokerFilter === '__direct__' && styles.modeTextActive]}>
+                            Direct ({leads.filter(l => !l.brokerId && !l.brokerName && (!l.inquirySource || l.inquirySource.toLowerCase() !== 'broker')).length})
+                          </Text>
+                        </TouchableOpacity>
+                      </ScrollView>
+                    </View>
+
+                    {/* Customer List */}
+                    <FlatList
+                      data={filteredCustomers}
+                      keyExtractor={(cust) => cust.id}
+                      contentContainerStyle={{ padding: 20, paddingTop: 6, gap: 12, paddingBottom: 50 }}
+                      showsVerticalScrollIndicator={false}
+                      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
+                      renderItem={({ item }) => {
+                        const initials = item.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .slice(0, 2)
+                          .join('')
+                          .toUpperCase();
+
+                        return (
+                          <Card style={{ gap: 10 }}>
+                            {/* Customer Header */}
+                            <View style={styles.custHeader}>
+                              <View style={styles.custAvatar}>
+                                <Text style={styles.custAvatarText}>{initials || 'CU'}</Text>
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <Text style={styles.custName}>{item.name}</Text>
+                                  {item.unitRef ? (
+                                    <Badge label={`Unit ${item.unitRef}`} tone="accent" />
+                                  ) : null}
+                                </View>
+                                <Text style={styles.custPhone}>
+                                  <Ionicons name="call-outline" size={12} color={c.subtext} /> {item.phone || 'No phone'}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {item.brokerName ? (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Badge label={`🤝 Broker: ${item.brokerName}`} tone="accent" />
+                              </View>
+                            ) : null}
+
+                            {[item.inquiryStage, item.inquirySource, item.sourceDetail, item.interest, item.budget ? fmtMoney(item.budget) : ''].some(Boolean) &&
+                              <Text style={styles.bMeta}>{[item.inquiryStage, item.inquirySource, item.sourceDetail, item.interest, item.budget ? 'Budget ' + fmtMoney(item.budget) : ''].filter(Boolean).join(' · ')}</Text>}
+                            {/* Customer Details Pill / Grid */}
+                            <View style={styles.custDetailGrid}>
+                              {item.email ? (
+                                <View style={styles.detailItem}>
+                                  <Ionicons name="mail-outline" size={13} color={c.subtext} />
+                                  <Text style={styles.detailText}>{item.email}</Text>
+                                </View>
+                              ) : null}
+                              {item.pan ? (
+                                <View style={styles.detailItem}>
+                                  <Ionicons name="card-outline" size={13} color={c.accent} />
+                                  <Text style={[styles.detailText, { fontWeight: '700' }]}>PAN: {item.pan}</Text>
+                                </View>
+                              ) : null}
+                              {item.age || item.occupation ? (
+                                <View style={styles.detailItem}>
+                                  <Ionicons name="briefcase-outline" size={13} color={c.subtext} />
+                                  <Text style={styles.detailText}>
+                                    {item.age ? `Age: ${item.age} yrs` : ''}
+                                    {item.age && item.occupation ? ' • ' : ''}
+                                    {item.occupation || ''}
+                                  </Text>
+                                </View>
+                              ) : null}
+                              {item.address ? (
+                                <View style={styles.detailItem}>
+                                  <Ionicons name="location-outline" size={13} color={c.subtext} />
+                                  <Text style={styles.detailText} numberOfLines={1}>{item.address}</Text>
+                                </View>
+                              ) : null}
+                            </View>
+
+                            {item.notes ? (
+                              <Text style={styles.custNotes}>Note: {item.notes}</Text>
+                            ) : null}
+
+                            {/* Customer Actions */}
+                            <View style={styles.actions}>
+                              <Button
+                                title="Edit"
+                                small
+                                variant="outline"
+                                icon="create-outline"
+                                onPress={() => openEditCustomerModal(item)}
+                                style={{ flex: 1 }}
+                              />
+                              <TouchableOpacity onPress={() => deleteCustomer(item)} style={styles.trash}>
+                                <Ionicons name="trash-outline" size={17} color={c.danger} />
+                              </TouchableOpacity>
+                            </View>
+
+                          </Card>
+                        );
+                      }}
+                      ListEmptyComponent={
+                        loading ? (
+                          <View style={{ gap: 10 }}>
+                            {[0, 1, 2].map((i) => (
+                              <Skeleton key={i} height={140} />
+                            ))}
+                          </View>
+                        ) : (
+                          <View style={{ paddingTop: 30 }}>
+                            <Empty
+                              icon="people-outline"
+                              title="No leads found"
+                              subtitle={custSearch ? 'No leads match your search.' : 'Tap "Add" to record a new inquiry.'}
+                            />
+                          </View>
+                        )
                       }
-                    }}
-                    placeholder="Or type custom broker name..."
-                  />
-                </Field>
-
-                {([{label:'Inquiry source',options:['Broker','Advertisement','Newspaper','Referral','Walk-in','Other'],value:source,set:setSource},
-                  {label:'Property interest',options:['1 BHK','2 BHK','3 BHK','4+ BHK','Shop','Other'],value:interest,set:setInterest},
-                  {label:'Inquiry stage',options:['New','Contacted','Site visit','Negotiating','Converted','Lost'],value:inquiryStage,set:setInquiryStage}]).map(group=>
-                  <Field key={group.label} label={group.label}><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{group.options.map(option=>
-                    <Button key={option} small title={option} variant={group.value===option?'primary':'outline'} onPress={()=>group.set(option)}/>)}</View></Field>)}
-                <Field label="Source details"><TextInput placeholder="Broker name, ad platform or newspaper" value={sourceDetail} onChangeText={setSourceDetail}/></Field>
-                <Field label="Expected budget (₹)"><TextInput keyboardType="numeric" value={budget} onChangeText={setBudget}/></Field>
-              </>}
-              <Field label="Notes / Remarks">
-                <TextInput
-                  value={cNotes}
-                  onChangeText={setCNotes}
-                  placeholder="Any preferences or booking remarks"
-                />
-              </Field>
-
-              <Button
-                title={contactBooking || editingCustId ? 'Save changes' : 'Save lead'}
-                onPress={saveCustomer}
-                disabled={!!mobileError(cPhone) || !!panError(cPan)} loading={custBusy}
-                icon="checkmark"
-                style={{ marginTop: 8 }}
-              />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Exact 8.5 * 5.5 Inch Receipt Generation Modal */}
-      <Modal visible={receiptTarget !== null} transparent animationType="slide" onRequestClose={() => setReceiptTarget(null)}>
-        <View style={[styles.overlay, desktop && desktopOverlay]}>
-          <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '85%' }]}>
-            <View style={styles.sheetHead}>
-              <View>
-                <Text style={styles.sheetTitle}>Generate Receipt (8.5 × 5.5 in)</Text>
-                <Text style={styles.sheetSub}>
-                  {receiptTarget?.buyerName} {receiptTarget?.unitRef ? `• Unit ${receiptTarget.unitRef}` : ''}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setReceiptTarget(null)}>
-                <Ionicons name="close" size={24} color={c.subtext} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Receipt No.">
-                    <TextInput value={recNo} onChangeText={setRecNo} placeholder="Auto (e.g. 01, 02, 101)" />
-                  </Field>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="Receipt Date (DD-MM-YYYY)">
-                    <TextInput value={recDate} onChangeText={setRecDate} placeholder="DD-MM-YYYY" />
-                  </Field>
-                </View>
-              </View>
-
-              <Field label="Cheque / Instrument Date (DD-MM-YYYY)">
-                <TextInput
-                  value={recChequeDate}
-                  onChangeText={setRecChequeDate}
-                  placeholder="DD-MM-YYYY"
-                />
-              </Field>
-
-              <Field label="Amount Received (₹)">
-                <TextInput
-                  value={recAmount}
-                  onChangeText={setRecAmount}
-                  placeholder="500000"
-                  keyboardType="numeric"
-                />
-              </Field>
-
-              <Field label="Payment Mode">
-                <View style={styles.modeRow}>
-                  {MODES.map((m) => (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.modeChip, recMode === m && styles.modeChipActive]}
-                      onPress={() => setRecMode(m)}
-                    >
-                      <Text style={[styles.modeText, recMode === m && styles.modeTextActive]}>
-                        {m.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </Field>
-
-              <Field label="Bank Name">
-                <TextInput
-                  value={recBank}
-                  onChangeText={setRecBank}
-                  placeholder="State Bank of India / HDFC Bank"
-                />
-              </Field>
-
-              <Field label="Bank Branch">
-                <TextInput
-                  value={recBranch}
-                  onChangeText={setRecBranch}
-                  placeholder="e.g. Bodakdev Branch / SG Highway Branch"
-                />
-              </Field>
-
-              <Field label="Cheque / Draft / RTGS / IMPS Ref No.">
-                <TextInput
-                  value={recRef}
-                  onChangeText={setRecRef}
-                  placeholder="e.g. Cheque No. 402195 / UTR HDFC0001928"
-                />
-              </Field>
-
-              <Button
-                title="Preview receipt"
-                onPress={previewReceipt}
-                loading={recBusy}
-                icon="receipt-outline"
-                variant="primary"
-                style={{ marginTop: 10, marginBottom: 10 }}
-              />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Payment modal */}
-      <Modal visible={payTarget !== null} transparent animationType="slide" onRequestClose={() => setPayTarget(null)}>
-        <View style={[styles.overlay, desktop && desktopOverlay]}>
-          <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '90%' }]}>
-            <View style={styles.sheetHead}>
-              <View>
-                <Text style={styles.sheetTitle}>Record Payment</Text>
-                <Text style={styles.sheetSub}>
-                  {payTarget?.buyerName} • Unit {payTarget?.unitRef || '—'} • Bal{' '}
-                  {fmtMoney(Math.max(0, (payTarget?.amount || 0) - (payTarget?.collected || 0)))}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setPayTarget(null)}>
-                <Ionicons name="close" size={24} color={c.subtext} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 12, paddingBottom: 16 }}>
-              <View style={styles.formRow}>
-                <View style={{ flex: 1 }}>
-                  <Field label="Amount (₹)">
-                    <TextInput
-                      value={payAmount}
-                      onChangeText={setPayAmount}
-                      placeholder="0"
-                      keyboardType="numeric"
-                      autoFocus
                     />
-                  </Field>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field label="Payment Date (DD-MM-YYYY)">
-                    <TextInput
-                      value={payDate}
-                      onChangeText={setPayDate}
-                      placeholder="DD-MM-YYYY"
-                    />
-                  </Field>
-                </View>
+                  </View>
+                )}
+              </>
+            )}
+          </SafeAreaView>
+        </ScreenGradient>
+
+        {/* Customer Create / Edit Modal */}
+        <Modal visible={showCustModal} transparent animationType="slide" onRequestClose={() => setShowCustModal(false)}>
+          <View style={[styles.overlay, desktop && desktopOverlay]}>
+            <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '88%' }]}>
+              <View style={styles.sheetHead}>
+                <Text style={styles.sheetTitle}>{contactBooking ? 'Edit buyer details' : editingCustId ? 'Edit lead' : 'New inquiry'}</Text>
+                <TouchableOpacity onPress={() => setShowCustModal(false)}>
+                  <Ionicons name="close" size={24} color={c.subtext} />
+                </TouchableOpacity>
               </View>
-
-              <Field label="Cheque / Instrument Date (DD-MM-YYYY)">
-                <TextInput
-                  value={payChequeDate}
-                  onChangeText={setPayChequeDate}
-                  placeholder="DD-MM-YYYY"
-                />
-              </Field>
-
-              <Field label="Payment Mode">
-                <View style={styles.modeRow}>
-                  {MODES.map((m) => (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.modeChip, payMode === m && styles.modeChipActive]}
-                      onPress={() => setPayMode(m)}
-                    >
-                      <Text style={[styles.modeText, payMode === m && styles.modeTextActive]}>
-                        {m.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </Field>
-
-              <Field label="Cheque / Draft / RTGS Ref No.">
-                <TextInput
-                  value={payRef}
-                  onChangeText={setPayRef}
-                  placeholder="e.g. Cheque No. 402195 / UTR HDFC0001928"
-                />
-              </Field>
-
-              <Field label="Bank Name">
-                <TextInput
-                  value={payBank}
-                  onChangeText={setPayBank}
-                  placeholder="e.g. State Bank of India / HDFC Bank"
-                />
-              </Field>
-
-              <Field label="Bank Branch (New Line)">
-                <TextInput
-                  value={payBranch}
-                  onChangeText={setPayBranch}
-                  placeholder="e.g. Bodakdev Branch / SG Highway Branch"
-                />
-              </Field>
-
-              <Field label="Note / Remarks">
-                <TextInput
-                  value={payNote}
-                  onChangeText={setPayNote}
-                  placeholder="e.g. Installment 1 / Booking Token"
-                />
-              </Field>
-
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                <Button
-                  title="Save Payment"
-                  onPress={() => submitPayment(false)}
-                  loading={payBusy}
-                  variant="outline"
-                  icon="checkmark"
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  title="Save & Preview Receipt"
-                  onPress={() => submitPayment(true)}
-                  loading={payBusy}
-                  variant="primary"
-                  icon="receipt-outline"
-                  style={{ flex: 1.3 }}
-                />
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Gujarati Docs modal */}
-      <Modal visible={docTarget !== null} transparent animationType="slide" onRequestClose={() => setDocTarget(null)}>
-        <View style={[styles.overlay, desktop && desktopOverlay]}>
-          <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '90%' }]}>
-            <View style={styles.sheetHead}>
-              <View>
-                <Text style={styles.sheetTitle}>કાનૂની દસ્તાવેજ / Legal Docs</Text>
-                <Text style={styles.sheetSub}>
-                  {docTarget?.buyerName} • Unit {docTarget?.unitRef || '—'}
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setDocTarget(null)}>
-                <Ionicons name="close" size={24} color={c.subtext} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14, paddingBottom: 20 }}>
-              <Text style={{ fontSize: 12, color: c.subtext, fontStyle: 'italic' }}>
-                દસ્તાવેજમાં આપમેળે યુનિટ અને ગ્રાહક ડેટા ભરાશે. નીચેની વિગતો જરૂરિયાત મુજબ સંપાદિત કરી શકાય છે:
+              <Text style={styles.sheetSub}>
+                {contactBooking ? 'Update the contact for this booking.' : 'Record contact details and property preferences.'}
               </Text>
 
-              {/* Registered Buyer Selector */}
-              <Field label="Select Registered Buyer / ગ્રાહક પસંદ કરો">
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {[
-                    ...(docTarget ? [docTarget.buyerName] : []),
-                    ...customers.map(cu => cu.name),
-                  ].filter((name, idx, arr) => arr.indexOf(name) === idx).slice(0, 8).map((bName) => {
-                    const isSel = docSelectedBuyer === bName || docNameGujarati === bName;
-                    return (
-                      <TouchableOpacity
-                        key={bName}
-                        style={[styles.modeChip, isSel && styles.modeChipActive]}
-                        onPress={() => onSelectDocBuyer(bName)}
-                      >
-                        <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
-                          👤 {bName}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </Field>
-
-              {/* Primary Buyer (૧) */}
-              <View style={{ padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
-                <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
-                  (૧) પ્રથમ વેચાણ લેનાર / Primary Purchaser
-                </Text>
-
-                <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
-                  <TextInput
-                    value={docNameGujarati}
-                    onChangeText={setDocNameGujarati}
-                    placeholder="દા.ત. ફાલ્ગુની અતુલકુમાર પટેલ"
-                  />
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
+                <Field label="Full Name *">
+                  <TextInput value={cName} onChangeText={setCName} placeholder="e.g. Ramesh Govindbhai Patel" />
                 </Field>
 
-                <Field label="Name in English (CAPITALS)">
-                  <TextInput
-                    value={docNameEnglish}
-                    onChangeText={t => setDocNameEnglish(t.toUpperCase())}
-                    placeholder="e.g. FALGUNI ATULKUMAR PATEL"
-                    autoCapitalize="characters"
-                  />
+                <Field label="Name in Gujarati / પૂરું નામ ગુજરાતીમાં">
+                  <TextInput value={cNameGujarati} onChangeText={setCNameGujarati} placeholder="દા.ત. રમેશભાઈ ગોવિંદભાઈ પટેલ" />
                 </Field>
 
                 <View style={styles.formRow}>
                   <View style={{ flex: 1 }}>
-                    <Field label="Mobile number" hint={mobileError(docPhone)}>
-                      <TextInput value={docPhone} onChangeText={setDocPhone} keyboardType="phone-pad" placeholder="+91" />
+                    <Field label="Phone Number" hint={mobileError(cPhone)}>
+                      <TextInput
+                        value={cPhone}
+                        onChangeText={setCPhone}
+                        placeholder="98xxxxxxxx"
+                        keyboardType="phone-pad"
+                      />
                     </Field>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Field label="PAN No. (પાન નંબર)" hint={panError(docPan)}>
+                    <Field label="Allotted Unit">
+                      <TextInput editable={!contactBooking} value={cUnit} onChangeText={setCUnit} placeholder="e.g. A-201" />
+                    </Field>
+                  </View>
+                </View>
+
+                <View style={styles.formRow}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Email">
                       <TextInput
-                        value={docPan}
-                        onChangeText={text => setDocPan(text.toUpperCase())}
-                        placeholder="e.g. ATOPP7243H"
+                        value={cEmail}
+                        onChangeText={setCEmail}
+                        placeholder="name@email.com"
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                      />
+                    </Field>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="PAN Card No." hint={panError(cPan)}>
+                      <TextInput
+                        value={cPan}
+                        onChangeText={text => setCPan(text.toUpperCase())}
+                        placeholder="ABCDE1234F"
                         autoCapitalize="characters"
                       />
                     </Field>
@@ -1752,546 +1364,953 @@ export default function SalesScreen(): React.ReactElement {
 
                 <View style={styles.formRow}>
                   <View style={{ flex: 1 }}>
-                    <Field label="Age / ઉંમર (વર્ષ)">
-                      <AgeDropdownInput value={docAge} onChange={setDocAge} />
+                    <Field label="Age (Years)">
+                      <AgeDropdownInput value={cAge} onChange={setCAge} placeholder="૪૦" />
                     </Field>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Field label="Occupation / ધંધો">
-                      <OccupationInput value={docOccupation} onChange={setDocOccupation} />
+                    <Field label="Occupation / Trade">
+                      <OccupationInput value={cOccupation} onChange={setCOccupation} />
                     </Field>
                   </View>
                 </View>
 
                 <Field label="Religion / ધર્મ">
-                  <ReligionDropdownInput value={docReligion} onChange={setDocReligion} />
+                  <ReligionDropdownInput value={cReligion} onChange={setCReligion} />
                 </Field>
 
-                <Field label="Residential Address / રહેવાસી">
+                <Field label="Residential Address">
                   <TextInput
-                    value={docAddress}
-                    onChangeText={setDocAddress}
-                    placeholder="દા.ત. સી-૧૫, વૃંદાવન ડુપ્લેક્ષ, કલોલ અમદાવાદ હાઈવે..."
+                    value={cAddress}
+                    onChangeText={setCAddress}
+                    placeholder="અમદાવાદ, ગુજરાત"
                   />
                 </Field>
-              </View>
 
-              {/* Joint Buyer (૨) Toggle & Form matching screenshot */}
-              <TouchableOpacity
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
-                  borderRadius: 8,
-                  backgroundColor: hasBuyer2 ? c.accentSoft : c.hairline,
-                  marginTop: 4,
-                  gap: 8,
-                }}
-                onPress={() => setHasBuyer2(!hasBuyer2)}
-              >
-                <Ionicons
-                  name={hasBuyer2 ? 'checkbox-outline' : 'square-outline'}
-                  size={20}
-                  color={hasBuyer2 ? c.accent : c.subtext}
-                />
-                <Text style={{ fontWeight: '700', color: c.text, fontSize: 13 }}>
-                  + Add Joint Buyer (૨) વેચાણ લેનાર (e.g. ATULKUMAR DHARNIDHAR PATEL)
-                </Text>
-              </TouchableOpacity>
-
-              {hasBuyer2 && (
-                <View style={{ gap: 10, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
-                  <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
-                    (૨) જોઈન્ટ ખરીદનાર વિગત / Joint Buyer Details
-                  </Text>
-                  <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
-                    <TextInput
-                      value={b2NameGujarati}
-                      onChangeText={setB2NameGujarati}
-                      placeholder="દા.ત. અતુલકુમાર ધરણીધર પટેલ"
-                    />
-                  </Field>
-                  <Field label="Full Name in English (CAPITALS)">
-                    <TextInput
-                      value={b2NameEnglish}
-                      onChangeText={t => setB2NameEnglish(t.toUpperCase())}
-                      placeholder="e.g. ATULKUMAR DHARNIDHAR PATEL"
-                      autoCapitalize="characters"
-                    />
-                  </Field>
-                  <Field label="PAN No. (પાન નંબર)">
-                    <TextInput
-                      value={b2Pan}
-                      onChangeText={t => setB2Pan(t.toUpperCase())}
-                      placeholder="e.g. APPPP3730C"
-                      autoCapitalize="characters"
-                    />
-                  </Field>
-                  <View style={styles.formRow}>
-                    <View style={{ flex: 1 }}>
-                      <Field label="Age / ઉંમર">
-                        <AgeDropdownInput value={b2Age} onChange={setB2Age} />
-                      </Field>
+                {!contactBooking && <>
+                  <Field label="Referred by Broker">
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                      <TouchableOpacity
+                        style={[styles.modeChip, !cBrokerId && !cBrokerName && styles.modeChipActive]}
+                        onPress={() => {
+                          setCBrokerId('');
+                          setCBrokerName('');
+                        }}
+                      >
+                        <Text style={[styles.modeText, !cBrokerId && !cBrokerName && styles.modeTextActive]}>
+                          Direct (No Broker)
+                        </Text>
+                      </TouchableOpacity>
+                      {brokers.map((b) => {
+                        const isSel = cBrokerId === b.id || cBrokerName.toLowerCase() === b.name.toLowerCase();
+                        return (
+                          <TouchableOpacity
+                            key={b.id}
+                            style={[styles.modeChip, isSel && styles.modeChipActive]}
+                            onPress={() => {
+                              setCBrokerId(b.id);
+                              setCBrokerName(b.name);
+                              setSource('Broker');
+                              setSourceDetail(b.name);
+                            }}
+                          >
+                            <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
+                              🤝 {b.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Field label="Occupation / ધંધો">
-                        <OccupationInput value={b2Occupation} onChange={setB2Occupation} />
-                      </Field>
-                    </View>
-                  </View>
-                  <Field label="Religion / ધર્મ">
-                    <ReligionDropdownInput value={b2Religion} onChange={setB2Religion} />
-                  </Field>
-                  <Field label="Residential Address (if different)">
                     <TextInput
-                      value={b2Address}
-                      onChangeText={setB2Address}
-                      placeholder="Leave blank to use main address above"
+                      value={cBrokerName}
+                      onChangeText={(text) => {
+                        setCBrokerName(text);
+                        const match = brokers.find((b) => b.name.toLowerCase() === text.trim().toLowerCase());
+                        setCBrokerId(match ? match.id : '');
+                        if (text.trim()) {
+                          setSource('Broker');
+                          setSourceDetail(text.trim());
+                        }
+                      }}
+                      placeholder="Or type custom broker name..."
                     />
                   </Field>
-                </View>
-              )}
 
-              {/* Joint Buyer (૩) Toggle & Form */}
-              <TouchableOpacity
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
-                  borderRadius: 8,
-                  backgroundColor: hasBuyer3 ? c.accentSoft : c.hairline,
-                  marginTop: 6,
-                  gap: 8,
-                }}
-                onPress={() => setHasBuyer3(!hasBuyer3)}
-              >
-                <Ionicons
-                  name={hasBuyer3 ? 'checkbox-outline' : 'square-outline'}
-                  size={20}
-                  color={hasBuyer3 ? c.accent : c.subtext}
-                />
-                <Text style={{ fontWeight: '700', color: c.text, fontSize: 13 }}>
-                  + Add Joint Buyer (૩) વેચાણ લેનાર
-                </Text>
-              </TouchableOpacity>
+                  {([{ label: 'Inquiry source', options: ['Broker', 'Advertisement', 'Newspaper', 'Referral', 'Walk-in', 'Other'], value: source, set: setSource },
+                  { label: 'Property interest', options: ['1 BHK', '2 BHK', '3 BHK', '4+ BHK', 'Shop', 'Other'], value: interest, set: setInterest },
+                  { label: 'Inquiry stage', options: ['New', 'Contacted', 'Site visit', 'Negotiating', 'Converted', 'Lost'], value: inquiryStage, set: setInquiryStage }]).map(group =>
+                    <Field key={group.label} label={group.label}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{group.options.map(option =>
+                      <Button key={option} small title={option} variant={group.value === option ? 'primary' : 'outline'} onPress={() => group.set(option)} />)}</View></Field>)}
+                  <Field label="Source details"><TextInput placeholder="Broker name, ad platform or newspaper" value={sourceDetail} onChangeText={setSourceDetail} /></Field>
+                  <Field label="Expected budget (₹)"><TextInput keyboardType="numeric" value={budget} onChangeText={setBudget} /></Field>
+                </>}
+                <Field label="Notes / Remarks">
+                  <TextInput
+                    value={cNotes}
+                    onChangeText={setCNotes}
+                    placeholder="Any preferences or booking remarks"
+                  />
+                </Field>
 
-              {hasBuyer3 && (
-                <View style={{ gap: 10, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, marginTop: 4 }}>
-                  <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
-                    (૩) ત્રીજા જોઈન્ટ ખરીદનાર વિગત / Joint Buyer 3 Details
-                  </Text>
-                  <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
-                    <TextInput
-                      value={b3NameGujarati}
-                      onChangeText={setB3NameGujarati}
-                      placeholder="દા.ત. દર્શનાબેન અતુલકુમાર પટેલ"
-                    />
-                  </Field>
-                  <Field label="Full Name in English (CAPITALS)">
-                    <TextInput
-                      value={b3NameEnglish}
-                      onChangeText={t => setB3NameEnglish(t.toUpperCase())}
-                      placeholder="e.g. DARSHANABEN ATULKUMAR PATEL"
-                      autoCapitalize="characters"
-                    />
-                  </Field>
-                  <Field label="PAN No. (પાન નંબર)">
-                    <TextInput
-                      value={b3Pan}
-                      onChangeText={t => setB3Pan(t.toUpperCase())}
-                      placeholder="e.g. ABCDE1234F"
-                      autoCapitalize="characters"
-                    />
-                  </Field>
-                  <View style={styles.formRow}>
-                    <View style={{ flex: 1 }}>
-                      <Field label="Age / ઉંમર">
-                        <AgeDropdownInput value={b3Age} onChange={setB3Age} />
-                      </Field>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Field label="Occupation / ધંધો">
-                        <OccupationInput value={b3Occupation} onChange={setB3Occupation} />
-                      </Field>
-                    </View>
-                  </View>
-                  <Field label="Religion / ધર્મ">
-                    <ReligionDropdownInput value={b3Religion} onChange={setB3Religion} />
-                  </Field>
-                  <Field label="Residential Address (if different)">
-                    <TextInput
-                      value={b3Address}
-                      onChangeText={setB3Address}
-                      placeholder="Leave blank to use main address above"
-                    />
-                  </Field>
-                </View>
-              )}
-
-              {/* Customer Proofs for Sale Agreement & Deed */}
-              <View style={{ marginTop: 6, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
-                <Text style={{ fontWeight: '800', color: c.text, fontSize: 13 }}>
-                  📄 Customer Identity Proofs (Print to attach with Deed)
-                </Text>
-
-                {/* PAN Card Proof */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, borderRadius: 8, backgroundColor: c.cardSolid }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '700', fontSize: 13, color: c.text }}>PAN Card Proof</Text>
-                    <Text style={{ fontSize: 11, color: (docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? c.success : c.subtext }}>
-                      {(docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? '✓ Attached' : 'Not attached'}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {(docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? (
-                      <>
-                        <Button
-                          title="Print"
-                          small
-                          variant="outline"
-                          icon="print-outline"
-                          onPress={() => docTarget && printCustomerProof(docTarget, 'pan')}
-                        />
-                        <TouchableOpacity
-                          style={styles.trash}
-                          onPress={() => docTarget && deleteCustomerProof(docTarget, 'pan')}
-                        >
-                          <Ionicons name="trash-outline" size={16} color={c.danger} />
-                        </TouchableOpacity>
-                      </>
-                    ) : (
-                      <Button
-                        title="Upload PAN"
-                        small
-                        variant="primary"
-                        icon="cloud-upload-outline"
-                        onPress={() => docTarget && uploadCustomerProof(docTarget, 'pan')}
-                      />
-                    )}
-                  </View>
-                </View>
-
-                {/* Aadhaar Card Proof */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, borderRadius: 8, backgroundColor: c.cardSolid }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '700', fontSize: 13, color: c.text }}>Aadhaar Card Proof</Text>
-                    <Text style={{ fontSize: 11, color: (docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? c.success : c.subtext }}>
-                      {(docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? '✓ Attached' : 'Not attached'}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {(docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? (
-                      <>
-                        <Button
-                          title="Print"
-                          small
-                          variant="outline"
-                          icon="print-outline"
-                          onPress={() => docTarget && printCustomerProof(docTarget, 'aadhaar')}
-                        />
-                        <TouchableOpacity
-                          style={styles.trash}
-                          onPress={() => docTarget && deleteCustomerProof(docTarget, 'aadhaar')}
-                        >
-                          <Ionicons name="trash-outline" size={16} color={c.danger} />
-                        </TouchableOpacity>
-                      </>
-                    ) : (
-                      <Button
-                        title="Upload Aadhaar"
-                        small
-                        variant="primary"
-                        icon="cloud-upload-outline"
-                        onPress={() => docTarget && uploadCustomerProof(docTarget, 'aadhaar')}
-                      />
-                    )}
-                  </View>
-                </View>
-              </View>
-
-              <View style={{ gap: 10, marginTop: 10, marginBottom: 10 }}>
                 <Button
-                  title="૧. બાનાખતનો કરાર (27 Pages PDF)"
+                  title={contactBooking || editingCustId ? 'Save changes' : 'Save lead'}
+                  onPress={saveCustomer}
+                  disabled={!!mobileError(cPhone) || !!panError(cPan)} loading={custBusy}
+                  icon="checkmark"
+                  style={{ marginTop: 8 }}
+                />
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Exact 8.5 * 5.5 Inch Receipt Generation Modal */}
+        <Modal visible={receiptTarget !== null} transparent animationType="slide" onRequestClose={() => setReceiptTarget(null)}>
+          <View style={[styles.overlay, desktop && desktopOverlay]}>
+            <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '85%' }]}>
+              <View style={styles.sheetHead}>
+                <View>
+                  <Text style={styles.sheetTitle}>Generate Receipt (8.5 × 5.5 in)</Text>
+                  <Text style={styles.sheetSub}>
+                    {receiptTarget?.buyerName} {receiptTarget?.unitRef ? `• Unit ${receiptTarget.unitRef}` : ''}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setReceiptTarget(null)}>
+                  <Ionicons name="close" size={24} color={c.subtext} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
+                <View style={styles.formRow}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Receipt No.">
+                      <TextInput value={recNo} onChangeText={setRecNo} placeholder="Auto (e.g. 01, 02, 101)" />
+                    </Field>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Receipt Date (DD-MM-YYYY)">
+                      <TextInput value={recDate} onChangeText={setRecDate} placeholder="DD-MM-YYYY" />
+                    </Field>
+                  </View>
+                </View>
+
+                <Field label="Cheque / Instrument Date (DD-MM-YYYY)">
+                  <TextInput
+                    value={recChequeDate}
+                    onChangeText={setRecChequeDate}
+                    placeholder="DD-MM-YYYY"
+                  />
+                </Field>
+
+                <Field label="Amount Received (₹)">
+                  <TextInput
+                    value={recAmount}
+                    onChangeText={setRecAmount}
+                    placeholder="500000"
+                    keyboardType="numeric"
+                  />
+                </Field>
+
+                <Field label="Payment Mode">
+                  <View style={styles.modeRow}>
+                    {MODES.map((m) => (
+                      <TouchableOpacity
+                        key={m}
+                        style={[styles.modeChip, recMode === m && styles.modeChipActive]}
+                        onPress={() => setRecMode(m)}
+                      >
+                        <Text style={[styles.modeText, recMode === m && styles.modeTextActive]}>
+                          {m.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </Field>
+
+                <Field label="Bank Name">
+                  <TextInput
+                    value={recBank}
+                    onChangeText={setRecBank}
+                    placeholder="State Bank of India / HDFC Bank"
+                  />
+                </Field>
+
+                <Field label="Bank Branch">
+                  <TextInput
+                    value={recBranch}
+                    onChangeText={setRecBranch}
+                    placeholder="e.g. Bodakdev Branch / SG Highway Branch"
+                  />
+                </Field>
+
+                <Field label="Cheque / Draft / RTGS / IMPS Ref No.">
+                  <TextInput
+                    value={recRef}
+                    onChangeText={setRecRef}
+                    placeholder="e.g. Cheque No. 402195 / UTR HDFC0001928"
+                  />
+                </Field>
+
+                <Button
+                  title="Preview receipt"
+                  onPress={previewReceipt}
+                  loading={recBusy}
+                  icon="receipt-outline"
                   variant="primary"
-                  icon="reader-outline"
-                  onPress={() => genDoc('agreement')}
-                  disabled={!!mobileError(docPhone) || !!panError(docPan)} loading={docBusy}
+                  style={{ marginTop: 10, marginBottom: 10 }}
                 />
-                <Button
-                  title="૨. વેચાણ દસ્તાવેજ (17 Pages PDF)"
-                  variant="success"
-                  icon="ribbon-outline"
-                  onPress={() => genDoc('deed')}
-                  disabled={!!mobileError(docPhone) || !!panError(docPan)} loading={docBusy}
-                />
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Import flats/shops modal */}
-      <Modal visible={showImport} transparent animationType="slide" onRequestClose={() => setShowImport(false)}>
-        <View style={[styles.overlay, desktop && desktopOverlay]}>
-          <View style={[styles.sheet, desktop && desktopDialog]}>
-            <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>Import flats / shops</Text>
-              <TouchableOpacity onPress={() => setShowImport(false)}>
-                <Ionicons name="close" size={24} color={c.subtext} />
-              </TouchableOpacity>
+              </ScrollView>
             </View>
-            <Text style={styles.sheetSub}>Select an .xlsx file with columns: Buyer Name, Phone, Unit Ref, Amount, Token, Status</Text>
-            <View style={{ gap: 12, marginTop: 10 }}>
-              <Button title="Pick .xlsx file" onPress={pickAndImportXlsx} loading={importing} icon="document-text-outline" />
-              {importProgress ? (
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.importStatus}>{importProgress}</Text>
-                  {importCreated > 0 ? <Text style={styles.importStatus}>Imported: {importCreated} rows</Text> : null}
-                  {importErrors.length > 0 ? <Text style={styles.importError}>Errors: {importErrors.length}</Text> : null}
+          </View>
+        </Modal>
+
+        {/* Payment modal */}
+        <Modal visible={payTarget !== null} transparent animationType="slide" onRequestClose={() => setPayTarget(null)}>
+          <View style={[styles.overlay, desktop && desktopOverlay]}>
+            <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '90%' }]}>
+              <View style={styles.sheetHead}>
+                <View>
+                  <Text style={styles.sheetTitle}>Record Payment</Text>
+                  <Text style={styles.sheetSub}>
+                    {payTarget?.buyerName} • Unit {payTarget?.unitRef || '—'} • Bal{' '}
+                    {fmtMoney(Math.max(0, (payTarget?.amount || 0) - (payTarget?.collected || 0)))}
+                  </Text>
                 </View>
-              ) : null}
+                <TouchableOpacity onPress={() => setPayTarget(null)}>
+                  <Ionicons name="close" size={24} color={c.subtext} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 12, paddingBottom: 16 }}>
+                <View style={styles.formRow}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Amount (₹)">
+                      <TextInput
+                        value={payAmount}
+                        onChangeText={setPayAmount}
+                        placeholder="0"
+                        keyboardType="numeric"
+                        autoFocus
+                      />
+                    </Field>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Payment Date (DD-MM-YYYY)">
+                      <TextInput
+                        value={payDate}
+                        onChangeText={setPayDate}
+                        placeholder="DD-MM-YYYY"
+                      />
+                    </Field>
+                  </View>
+                </View>
+
+                <Field label="Cheque / Instrument Date (DD-MM-YYYY)">
+                  <TextInput
+                    value={payChequeDate}
+                    onChangeText={setPayChequeDate}
+                    placeholder="DD-MM-YYYY"
+                  />
+                </Field>
+
+                <Field label="Payment Mode">
+                  <View style={styles.modeRow}>
+                    {MODES.map((m) => (
+                      <TouchableOpacity
+                        key={m}
+                        style={[styles.modeChip, payMode === m && styles.modeChipActive]}
+                        onPress={() => setPayMode(m)}
+                      >
+                        <Text style={[styles.modeText, payMode === m && styles.modeTextActive]}>
+                          {m.toUpperCase()}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </Field>
+
+                <Field label="Cheque / Draft / RTGS Ref No.">
+                  <TextInput
+                    value={payRef}
+                    onChangeText={setPayRef}
+                    placeholder="e.g. Cheque No. 402195 / UTR HDFC0001928"
+                  />
+                </Field>
+
+                <Field label="Bank Name">
+                  <TextInput
+                    value={payBank}
+                    onChangeText={setPayBank}
+                    placeholder="e.g. State Bank of India / HDFC Bank"
+                  />
+                </Field>
+
+                <Field label="Bank Branch (New Line)">
+                  <TextInput
+                    value={payBranch}
+                    onChangeText={setPayBranch}
+                    placeholder="e.g. Bodakdev Branch / SG Highway Branch"
+                  />
+                </Field>
+
+                <Field label="Note / Remarks">
+                  <TextInput
+                    value={payNote}
+                    onChangeText={setPayNote}
+                    placeholder="e.g. Installment 1 / Booking Token"
+                  />
+                </Field>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                  <Button
+                    title="Save Payment"
+                    onPress={() => submitPayment(false)}
+                    loading={payBusy}
+                    variant="outline"
+                    icon="checkmark"
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    title="Save & Preview Receipt"
+                    onPress={() => submitPayment(true)}
+                    loading={payBusy}
+                    variant="primary"
+                    icon="receipt-outline"
+                    style={{ flex: 1.3 }}
+                  />
+                </View>
+              </ScrollView>
             </View>
           </View>
-        </View>
-      </Modal>
-    </View>
-  );
-}
+        </Modal>
 
-const styles = createThemedStyles((c, isDark) => ({
-  addBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: c.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...theme.shadow.soft,
-  },
-  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 4 },
-  tab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: theme.radius.md,
-    backgroundColor: isDark ? 'rgba(30, 41, 59, 0.70)' : 'rgba(255, 255, 255, 0.60)',
-    borderWidth: 1,
-    borderColor: c.cardBorder,
-    alignItems: 'center',
-  },
-  tabActive: { backgroundColor: c.accent, borderColor: c.accent },
-  tabText: { fontSize: 13, fontWeight: '700', color: c.subtext },
-  tabTextActive: { color: '#fff' },
-  formTitle: { fontSize: 16, fontWeight: '800', color: c.text },
-  formRow: { flexDirection: 'row', gap: 12 },
-  bTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
-  buyer: { fontSize: 16, fontWeight: '800', color: c.text },
-  bMeta: { fontSize: 12, color: c.subtext, marginTop: 3 },
-  amtRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
-  amtLabel: { fontSize: 11, color: c.muted, fontWeight: '600' },
-  amtValue: { fontSize: 16, fontWeight: '800', color: c.text, marginTop: 2 },
-  pctRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
-  pctText: { fontSize: 11, color: c.subtext, fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 14, alignItems: 'center' },
-  trash: {
-    width: 38,
-    height: 38,
-    borderRadius: theme.radius.sm,
-    backgroundColor: c.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  custToolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 4,
-  },
-  searchBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: isDark ? 'rgba(30, 41, 59, 0.85)' : 'rgba(255, 255, 255, 0.85)',
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: c.cardBorder,
-    paddingHorizontal: 12,
-  },
-  addCustBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: c.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: theme.radius.md,
-    ...theme.shadow.soft,
-  },
-  addCustBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  custHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  custAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: isDark ? 'rgba(56, 189, 248, 0.20)' : '#EAF4FF',
-    borderWidth: 1,
-    borderColor: isDark ? 'rgba(56, 189, 248, 0.35)' : '#BAE6FD',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  custAvatarText: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: c.accent,
-  },
-  custName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: c.text,
-  },
-  custPhone: {
-    fontSize: 12,
-    color: c.subtext,
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  custDetailGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  detailItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: isDark ? 'rgba(148, 163, 184, 0.10)' : '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  detailText: {
-    fontSize: 11.5,
-    color: c.text,
-  },
-  custNotes: {
-    fontSize: 11.5,
-    color: c.subtext,
-    fontStyle: 'italic',
-    marginTop: 2,
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: isDark ? 'rgba(0, 0, 0, 0.65)' : 'rgba(15, 42, 89, 0.25)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: c.cardSolid,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 22,
-    paddingBottom: 40,
-  },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sheetTitle: { fontSize: 18, fontWeight: '800', color: c.text },
-  sheetSub: { fontSize: 13, color: c.subtext, fontWeight: '600', marginTop: 4 },
-  modeRow: { flexDirection: 'row', gap: 8 },
-  modeChip: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: theme.radius.md,
-    backgroundColor: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 42, 89, 0.05)',
-    alignItems: 'center',
-  },
-  modeChipActive: { backgroundColor: c.accent },
-  modeText: { fontSize: 12, fontWeight: '700', color: c.subtext },
-  modeTextActive: { color: '#fff' },
-  importStatus: { fontSize: 13, color: c.text, fontWeight: '600' },
-  importError: { fontSize: 13, color: c.danger, fontWeight: '600' },
-  paymentSectionToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    marginTop: 8,
-    borderRadius: 8,
-    backgroundColor: isDark ? 'rgba(56, 189, 248, 0.08)' : '#F0F9FF',
-    borderWidth: 1,
-    borderColor: isDark ? 'rgba(56, 189, 248, 0.20)' : '#E0F2FE',
-  },
-  paymentSectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: c.accent,
-  },
-  paymentListContainer: {
-    gap: 8,
-    marginTop: 6,
-    paddingTop: 2,
-  },
-  noPaymentsText: {
-    fontSize: 12,
-    color: c.subtext,
-    fontStyle: 'italic',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  paymentRecordCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 10,
-    borderRadius: 8,
-    backgroundColor: isDark ? 'rgba(15, 23, 42, 0.6)' : '#F8FAFC',
-    borderWidth: 1,
-    borderColor: isDark ? 'rgba(148, 163, 184, 0.15)' : '#E2E8F0',
-  },
-  payRecordAmt: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: c.success,
-  },
-  payRecordDate: {
-    fontSize: 11,
-    color: c.subtext,
-    fontWeight: '600',
-  },
-  payRecordBank: {
-    fontSize: 11,
-    color: c.text,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  payRecordRef: {
-    fontSize: 10.5,
-    color: c.subtext,
-    marginTop: 1,
-  },
-  payRecordReceiptBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    backgroundColor: isDark ? 'rgba(128, 0, 32, 0.25)' : '#FFF1F2',
-    borderWidth: 1,
-    borderColor: isDark ? 'rgba(128, 0, 32, 0.5)' : '#FECDD3',
-  },
-  payRecordReceiptText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#800020',
-  },
-}));
+        {/* Gujarati Docs modal */}
+        <Modal visible={docTarget !== null} transparent animationType="slide" onRequestClose={() => setDocTarget(null)}>
+          <View style={[styles.overlay, desktop && desktopOverlay]}>
+            <View style={[styles.sheet, desktop && desktopDialog, { maxHeight: '90%' }]}>
+              <View style={styles.sheetHead}>
+                <View>
+                  <Text style={styles.sheetTitle}>કાનૂની દસ્તાવેજ / Legal Docs</Text>
+                  <Text style={styles.sheetSub}>
+                    {docTarget?.buyerName} • Unit {docTarget?.unitRef || '—'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setDocTarget(null)}>
+                  <Ionicons name="close" size={24} color={c.subtext} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14, paddingBottom: 20 }}>
+                <Text style={{ fontSize: 12, color: c.subtext, fontStyle: 'italic' }}>
+                  દસ્તાવેજમાં આપમેળે યુનિટ અને ગ્રાહક ડેટા ભરાશે. નીચેની વિગતો જરૂરિયાત મુજબ સંપાદિત કરી શકાય છે:
+                </Text>
+
+                {/* Registered Buyer Selector */}
+                <Field label="Select Registered Buyer / ગ્રાહક પસંદ કરો">
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {[
+                      ...(docTarget ? [docTarget.buyerName] : []),
+                      ...customers.map(cu => cu.name),
+                    ].filter((name, idx, arr) => arr.indexOf(name) === idx).slice(0, 8).map((bName) => {
+                      const isSel = docSelectedBuyer === bName || docNameGujarati === bName;
+                      return (
+                        <TouchableOpacity
+                          key={bName}
+                          style={[styles.modeChip, isSel && styles.modeChipActive]}
+                          onPress={() => onSelectDocBuyer(bName)}
+                        >
+                          <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
+                            👤 {bName}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </Field>
+
+                {/* Primary Buyer (૧) */}
+                <View style={{ padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
+                  <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
+                    (૧) પ્રથમ વેચાણ લેનાર / Primary Purchaser
+                  </Text>
+
+                  <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
+                    <TextInput
+                      value={docNameGujarati}
+                      onChangeText={setDocNameGujarati}
+                      placeholder="દા.ત. ફાલ્ગુની અતુલકુમાર પટેલ"
+                    />
+                  </Field>
+
+                  <Field label="Name in English (CAPITALS)">
+                    <TextInput
+                      value={docNameEnglish}
+                      onChangeText={t => setDocNameEnglish(t.toUpperCase())}
+                      placeholder="e.g. FALGUNI ATULKUMAR PATEL"
+                      autoCapitalize="characters"
+                    />
+                  </Field>
+
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Mobile number" hint={mobileError(docPhone)}>
+                        <TextInput value={docPhone} onChangeText={setDocPhone} keyboardType="phone-pad" placeholder="+91" />
+                      </Field>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Field label="PAN No. (પાન નંબર)" hint={panError(docPan)}>
+                        <TextInput
+                          value={docPan}
+                          onChangeText={text => setDocPan(text.toUpperCase())}
+                          placeholder="e.g. ATOPP7243H"
+                          autoCapitalize="characters"
+                        />
+                      </Field>
+                    </View>
+                  </View>
+
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Age / ઉંમર (વર્ષ)">
+                        <AgeDropdownInput value={docAge} onChange={setDocAge} />
+                      </Field>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Occupation / ધંધો">
+                        <OccupationInput value={docOccupation} onChange={setDocOccupation} />
+                      </Field>
+                    </View>
+                  </View>
+
+                  <Field label="Religion / ધર્મ">
+                    <ReligionDropdownInput value={docReligion} onChange={setDocReligion} />
+                  </Field>
+
+                  <Field label="Residential Address / રહેવાસી">
+                    <TextInput
+                      value={docAddress}
+                      onChangeText={setDocAddress}
+                      placeholder="દા.ત. સી-૧૫, વૃંદાવન ડુપ્લેક્ષ, કલોલ અમદાવાદ હાઈવે..."
+                    />
+                  </Field>
+                </View>
+
+                {/* Joint Buyer (૨) Toggle & Form matching screenshot */}
+                <TouchableOpacity
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 8,
+                    backgroundColor: hasBuyer2 ? c.accentSoft : c.hairline,
+                    marginTop: 4,
+                    gap: 8,
+                  }}
+                  onPress={() => setHasBuyer2(!hasBuyer2)}
+                >
+                  <Ionicons
+                    name={hasBuyer2 ? 'checkbox-outline' : 'square-outline'}
+                    size={20}
+                    color={hasBuyer2 ? c.accent : c.subtext}
+                  />
+                  <Text style={{ fontWeight: '700', color: c.text, fontSize: 13 }}>
+                    + Add Joint Buyer (૨) વેચાણ લેનાર (e.g. ATULKUMAR DHARNIDHAR PATEL)
+                  </Text>
+                </TouchableOpacity>
+
+                {hasBuyer2 && (
+                  <View style={{ gap: 10, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+                    <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
+                      (૨) જોઈન્ટ ખરીદનાર વિગત / Joint Buyer Details
+                    </Text>
+                    <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
+                      <TextInput
+                        value={b2NameGujarati}
+                        onChangeText={setB2NameGujarati}
+                        placeholder="દા.ત. અતુલકુમાર ધરણીધર પટેલ"
+                      />
+                    </Field>
+                    <Field label="Full Name in English (CAPITALS)">
+                      <TextInput
+                        value={b2NameEnglish}
+                        onChangeText={t => setB2NameEnglish(t.toUpperCase())}
+                        placeholder="e.g. ATULKUMAR DHARNIDHAR PATEL"
+                        autoCapitalize="characters"
+                      />
+                    </Field>
+                    <Field label="PAN No. (પાન નંબર)">
+                      <TextInput
+                        value={b2Pan}
+                        onChangeText={t => setB2Pan(t.toUpperCase())}
+                        placeholder="e.g. APPPP3730C"
+                        autoCapitalize="characters"
+                      />
+                    </Field>
+                    <View style={styles.formRow}>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Age / ઉંમર">
+                          <AgeDropdownInput value={b2Age} onChange={setB2Age} />
+                        </Field>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Occupation / ધંધો">
+                          <OccupationInput value={b2Occupation} onChange={setB2Occupation} />
+                        </Field>
+                      </View>
+                    </View>
+                    <Field label="Religion / ધર્મ">
+                      <ReligionDropdownInput value={b2Religion} onChange={setB2Religion} />
+                    </Field>
+                    <Field label="Residential Address (if different)">
+                      <TextInput
+                        value={b2Address}
+                        onChangeText={setB2Address}
+                        placeholder="Leave blank to use main address above"
+                      />
+                    </Field>
+                  </View>
+                )}
+
+                {/* Joint Buyer (૩) Toggle & Form */}
+                <TouchableOpacity
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 8,
+                    backgroundColor: hasBuyer3 ? c.accentSoft : c.hairline,
+                    marginTop: 6,
+                    gap: 8,
+                  }}
+                  onPress={() => setHasBuyer3(!hasBuyer3)}
+                >
+                  <Ionicons
+                    name={hasBuyer3 ? 'checkbox-outline' : 'square-outline'}
+                    size={20}
+                    color={hasBuyer3 ? c.accent : c.subtext}
+                  />
+                  <Text style={{ fontWeight: '700', color: c.text, fontSize: 13 }}>
+                    + Add Joint Buyer (૩) વેચાણ લેનાર
+                  </Text>
+                </TouchableOpacity>
+
+                {hasBuyer3 && (
+                  <View style={{ gap: 10, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, marginTop: 4 }}>
+                    <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
+                      (૩) ત્રીજા જોઈન્ટ ખરીદનાર વિગત / Joint Buyer 3 Details
+                    </Text>
+                    <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
+                      <TextInput
+                        value={b3NameGujarati}
+                        onChangeText={setB3NameGujarati}
+                        placeholder="દા.ત. દર્શનાબેન અતુલકુમાર પટેલ"
+                      />
+                    </Field>
+                    <Field label="Full Name in English (CAPITALS)">
+                      <TextInput
+                        value={b3NameEnglish}
+                        onChangeText={t => setB3NameEnglish(t.toUpperCase())}
+                        placeholder="e.g. DARSHANABEN ATULKUMAR PATEL"
+                        autoCapitalize="characters"
+                      />
+                    </Field>
+                    <Field label="PAN No. (પાન નંબર)">
+                      <TextInput
+                        value={b3Pan}
+                        onChangeText={t => setB3Pan(t.toUpperCase())}
+                        placeholder="e.g. ABCDE1234F"
+                        autoCapitalize="characters"
+                      />
+                    </Field>
+                    <View style={styles.formRow}>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Age / ઉંમર">
+                          <AgeDropdownInput value={b3Age} onChange={setB3Age} />
+                        </Field>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Occupation / ધંધો">
+                          <OccupationInput value={b3Occupation} onChange={setB3Occupation} />
+                        </Field>
+                      </View>
+                    </View>
+                    <Field label="Religion / ધર્મ">
+                      <ReligionDropdownInput value={b3Religion} onChange={setB3Religion} />
+                    </Field>
+                    <Field label="Residential Address (if different)">
+                      <TextInput
+                        value={b3Address}
+                        onChangeText={setB3Address}
+                        placeholder="Leave blank to use main address above"
+                      />
+                    </Field>
+                  </View>
+                )}
+
+                {/* Customer Proofs for Sale Agreement & Deed */}
+                <View style={{ marginTop: 6, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
+                  <Text style={{ fontWeight: '800', color: c.text, fontSize: 13 }}>
+                    📄 Customer Identity Proofs (Print to attach with Deed)
+                  </Text>
+
+                  {/* PAN Card Proof */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, borderRadius: 8, backgroundColor: c.cardSolid }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontWeight: '700', fontSize: 13, color: c.text }}>PAN Card Proof</Text>
+                      <Text style={{ fontSize: 11, color: (docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? c.success : c.subtext }}>
+                        {(docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? '✓ Attached' : 'Not attached'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {(docTarget?.proofs?.some(p => p.type === 'pan') || docTarget?.panProof) ? (
+                        <>
+                          <Button
+                            title="Print"
+                            small
+                            variant="outline"
+                            icon="print-outline"
+                            onPress={() => docTarget && printCustomerProof(docTarget, 'pan')}
+                          />
+                          <TouchableOpacity
+                            style={styles.trash}
+                            onPress={() => docTarget && deleteCustomerProof(docTarget, 'pan')}
+                          >
+                            <Ionicons name="trash-outline" size={16} color={c.danger} />
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <Button
+                          title="Upload PAN"
+                          small
+                          variant="primary"
+                          icon="cloud-upload-outline"
+                          onPress={() => docTarget && uploadCustomerProof(docTarget, 'pan')}
+                        />
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Aadhaar Card Proof */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, borderRadius: 8, backgroundColor: c.cardSolid }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontWeight: '700', fontSize: 13, color: c.text }}>Aadhaar Card Proof</Text>
+                      <Text style={{ fontSize: 11, color: (docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? c.success : c.subtext }}>
+                        {(docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? '✓ Attached' : 'Not attached'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {(docTarget?.proofs?.some(p => p.type === 'aadhaar') || docTarget?.aadhaarProof) ? (
+                        <>
+                          <Button
+                            title="Print"
+                            small
+                            variant="outline"
+                            icon="print-outline"
+                            onPress={() => docTarget && printCustomerProof(docTarget, 'aadhaar')}
+                          />
+                          <TouchableOpacity
+                            style={styles.trash}
+                            onPress={() => docTarget && deleteCustomerProof(docTarget, 'aadhaar')}
+                          >
+                            <Ionicons name="trash-outline" size={16} color={c.danger} />
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                        <Button
+                          title="Upload Aadhaar"
+                          small
+                          variant="primary"
+                          icon="cloud-upload-outline"
+                          onPress={() => docTarget && uploadCustomerProof(docTarget, 'aadhaar')}
+                        />
+                      )}
+                    </View>
+                  </View>
+                </View>
+
+                <View style={{ gap: 10, marginTop: 10, marginBottom: 10 }}>
+                  <Button
+                    title="૧. બાનાખતનો કરાર (27 Pages PDF)"
+                    variant="primary"
+                    icon="reader-outline"
+                    onPress={() => genDoc('agreement')}
+                    disabled={!!mobileError(docPhone) || !!panError(docPan)} loading={docBusy}
+                  />
+                  <Button
+                    title="૨. વેચાણ દસ્તાવેજ (17 Pages PDF)"
+                    variant="success"
+                    icon="ribbon-outline"
+                    onPress={() => genDoc('deed')}
+                    disabled={!!mobileError(docPhone) || !!panError(docPan)} loading={docBusy}
+                  />
+                </View>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Import flats/shops modal */}
+        <Modal visible={showImport} transparent animationType="slide" onRequestClose={() => setShowImport(false)}>
+          <View style={[styles.overlay, desktop && desktopOverlay]}>
+            <View style={[styles.sheet, desktop && desktopDialog]}>
+              <View style={styles.sheetHead}>
+                <Text style={styles.sheetTitle}>Import flats / shops</Text>
+                <TouchableOpacity onPress={() => setShowImport(false)}>
+                  <Ionicons name="close" size={24} color={c.subtext} />
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.sheetSub}>Select an .xlsx file with columns: Buyer Name, Phone, Unit Ref, Amount, Token, Status</Text>
+              <View style={{ gap: 12, marginTop: 10 }}>
+                <Button title="Pick .xlsx file" onPress={pickAndImportXlsx} loading={importing} icon="document-text-outline" />
+                {importProgress ? (
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.importStatus}>{importProgress}</Text>
+                    {importCreated > 0 ? <Text style={styles.importStatus}>Imported: {importCreated} rows</Text> : null}
+                    {importErrors.length > 0 ? <Text style={styles.importError}>Errors: {importErrors.length}</Text> : null}
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
+
+  const styles = createThemedStyles((c, isDark) => ({
+    addBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: c.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...theme.shadow.soft,
+    },
+    tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 4 },
+    tab: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: theme.radius.md,
+      backgroundColor: isDark ? 'rgba(30, 41, 59, 0.70)' : 'rgba(255, 255, 255, 0.60)',
+      borderWidth: 1,
+      borderColor: c.cardBorder,
+      alignItems: 'center',
+    },
+    tabActive: { backgroundColor: c.accent, borderColor: c.accent },
+    tabText: { fontSize: 13, fontWeight: '700', color: c.subtext },
+    tabTextActive: { color: '#fff' },
+    formTitle: { fontSize: 16, fontWeight: '800', color: c.text },
+    formRow: { flexDirection: 'row', gap: 12 },
+    bTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+    buyer: { fontSize: 16, fontWeight: '800', color: c.text },
+    bMeta: { fontSize: 12, color: c.subtext, marginTop: 3 },
+    amtRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
+    amtLabel: { fontSize: 11, color: c.muted, fontWeight: '600' },
+    amtValue: { fontSize: 16, fontWeight: '800', color: c.text, marginTop: 2 },
+    pctRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+    pctText: { fontSize: 11, color: c.subtext, fontWeight: '600' },
+    actions: { flexDirection: 'row', gap: 8, marginTop: 14, alignItems: 'center' },
+    trash: {
+      width: 38,
+      height: 38,
+      borderRadius: theme.radius.sm,
+      backgroundColor: c.dangerSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    custToolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 20,
+      paddingTop: 8,
+      paddingBottom: 4,
+    },
+    searchBox: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: isDark ? 'rgba(30, 41, 59, 0.85)' : 'rgba(255, 255, 255, 0.85)',
+      borderRadius: theme.radius.md,
+      borderWidth: 1,
+      borderColor: c.cardBorder,
+      paddingHorizontal: 12,
+    },
+    addCustBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.accent,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: theme.radius.md,
+      ...theme.shadow.soft,
+    },
+    addCustBtnText: {
+      fontSize: 13,
+      fontWeight: '800',
+      color: '#FFFFFF',
+    },
+    custHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    custAvatar: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.20)' : '#EAF4FF',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(56, 189, 248, 0.35)' : '#BAE6FD',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    custAvatarText: {
+      fontSize: 15,
+      fontWeight: '900',
+      color: c.accent,
+    },
+    custName: {
+      fontSize: 16,
+      fontWeight: '800',
+      color: c.text,
+    },
+    custPhone: {
+      fontSize: 12,
+      color: c.subtext,
+      marginTop: 2,
+      fontWeight: '600',
+    },
+    custDetailGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 4,
+    },
+    detailItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: isDark ? 'rgba(148, 163, 184, 0.10)' : '#F1F5F9',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    detailText: {
+      fontSize: 11.5,
+      color: c.text,
+    },
+    custNotes: {
+      fontSize: 11.5,
+      color: c.subtext,
+      fontStyle: 'italic',
+      marginTop: 2,
+    },
+    overlay: {
+      flex: 1,
+      backgroundColor: isDark ? 'rgba(0, 0, 0, 0.65)' : 'rgba(15, 42, 89, 0.25)',
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      backgroundColor: c.cardSolid,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      padding: 22,
+      paddingBottom: 40,
+    },
+    sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    sheetTitle: { fontSize: 18, fontWeight: '800', color: c.text },
+    sheetSub: { fontSize: 13, color: c.subtext, fontWeight: '600', marginTop: 4 },
+    modeRow: { flexDirection: 'row', gap: 8 },
+    modeChip: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: theme.radius.md,
+      backgroundColor: isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 42, 89, 0.05)',
+      alignItems: 'center',
+    },
+    modeChipActive: { backgroundColor: c.accent },
+    modeText: { fontSize: 12, fontWeight: '700', color: c.subtext },
+    modeTextActive: { color: '#fff' },
+    importStatus: { fontSize: 13, color: c.text, fontWeight: '600' },
+    importError: { fontSize: 13, color: c.danger, fontWeight: '600' },
+    paymentSectionToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      marginTop: 8,
+      borderRadius: 8,
+      backgroundColor: isDark ? 'rgba(56, 189, 248, 0.08)' : '#F0F9FF',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(56, 189, 248, 0.20)' : '#E0F2FE',
+    },
+    paymentSectionTitle: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.accent,
+    },
+    paymentListContainer: {
+      gap: 8,
+      marginTop: 6,
+      paddingTop: 2,
+    },
+    noPaymentsText: {
+      fontSize: 12,
+      color: c.subtext,
+      fontStyle: 'italic',
+      paddingVertical: 4,
+      paddingHorizontal: 4,
+    },
+    paymentRecordCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: 10,
+      borderRadius: 8,
+      backgroundColor: isDark ? 'rgba(15, 23, 42, 0.6)' : '#F8FAFC',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(148, 163, 184, 0.15)' : '#E2E8F0',
+    },
+    payRecordAmt: {
+      fontSize: 14,
+      fontWeight: '800',
+      color: c.success,
+    },
+    payRecordDate: {
+      fontSize: 11,
+      color: c.subtext,
+      fontWeight: '600',
+    },
+    payRecordBank: {
+      fontSize: 11,
+      color: c.text,
+      fontWeight: '600',
+      marginTop: 2,
+    },
+    payRecordRef: {
+      fontSize: 10.5,
+      color: c.subtext,
+      marginTop: 1,
+    },
+    payRecordReceiptBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 6,
+      backgroundColor: isDark ? 'rgba(128, 0, 32, 0.25)' : '#FFF1F2',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(128, 0, 32, 0.5)' : '#FECDD3',
+    },
+    payRecordReceiptText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: '#800020',
+    },
+  }));

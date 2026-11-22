@@ -382,7 +382,7 @@ export function renderBuyerPartyBlock(ctx: DocContextData): string {
 }
 
 function renderPaymentRows(ctx: DocContextData): string {
-  const payments = ctx.payments.filter(p => !p.reversed).sort((a,b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  const payments = ctx.payments.filter(p => !p.reversed).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   const escape = (value?: string) => (value || '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   if (!payments.length) return '<tr><td colspan="5">કોઈ ચુકવણી નોંધાયેલ નથી.</td></tr>';
   return payments.map(p => `<tr>
