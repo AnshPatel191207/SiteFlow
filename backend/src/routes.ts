@@ -1570,23 +1570,55 @@ r.delete('/documents/:id', requireAuth, requireRole('owner', 'office'), async (r
 
 r.get('/overview', requireAuth, async (_req: Request, res: Response): Promise<void> => {
   try {
-    const totalSites = await Site.countDocuments();
-    const activeSites = await Site.countDocuments({ status: 'active' });
-    const totalWorkers = await Worker.countDocuments({ active: true });
-    const totalUnits = await FlatShopInventory.countDocuments();
-    const bookedUnits = await FlatShopInventory.countDocuments({ status: { $in: ['booked', 'registered'] } });
-    const payments = await Payment.find();
-    const totalRevenue = payments.reduce((acc, p) => acc + p.amount, 0);
+    const today = todayStr();
+    const [
+      totalSites,
+      activeSites,
+      workers,
+      attendanceToday,
+      bookings,
+      payments,
+      materials,
+      totalUnits,
+      bookedUnits,
+    ] = await Promise.all([
+      Site.countDocuments(),
+      Site.countDocuments({ status: 'active' }),
+      Worker.find({ active: true }),
+      Attendance.find({ date: today }),
+      Booking.find(),
+      Payment.find({ reversed: { $ne: true } }),
+      Material.find(),
+      FlatShopInventory.countDocuments(),
+      FlatShopInventory.countDocuments({ status: { $in: ['booked', 'registered'] } }),
+    ]);
+
+    const totalWorkers = workers.length;
+    const markedAttendance = attendanceToday.length;
+    const presentWorkers = attendanceToday.filter((a) => a.status === 'present' || a.status === 'half_day').length;
+    const attendancePct = totalWorkers > 0 ? Math.round((presentWorkers / totalWorkers) * 100) : 0;
+
+    const totalBookingsValue = round2(bookings.reduce((sum, b) => sum + (b.amount || 0), 0));
+    const totalCollected = round2(payments.reduce((sum, p) => sum + (p.amount || 0), 0));
+    const outstanding = round2(Math.max(0, totalBookingsValue - totalCollected));
+    const lowStockCount = materials.filter((m) => m.stockQty <= m.reorderLevel).length;
 
     res.json({
       kpis: {
         totalSites,
         activeSites,
         totalWorkers,
+        attendancePct,
+        attendanceMarked: markedAttendance,
+        totalBookings: bookings.length,
+        totalBookingsValue,
+        totalCollected,
+        outstanding,
+        lowStockCount,
         totalUnits,
         bookedUnits,
         occupancyRate: totalUnits > 0 ? round2((bookedUnits / totalUnits) * 100) : 0,
-        totalRevenue,
+        totalRevenue: totalCollected,
       },
     });
   } catch (err: any) {
@@ -1622,7 +1654,8 @@ r.get('/sites/:siteId/overview', requireAuth, async (req: Request, res: Response
       Material.find({ siteId }),
     ]);
 
-    const totalCollected = round2(payments.reduce((sum, p) => sum + p.amount, 0));
+    const activePayments = payments.filter((p) => !p.reversed);
+    const totalCollected = round2(activePayments.reduce((sum, p) => sum + p.amount, 0));
     const totalBookingsValue = round2(bookings.reduce((sum, b) => sum + b.amount, 0));
 
     const movements = stockTxList.map((tx: any) => ({
@@ -1637,35 +1670,14 @@ r.get('/sites/:siteId/overview', requireAuth, async (req: Request, res: Response
       createdAt: tx.createdAt?.toISOString?.() || new Date().toISOString(),
     }));
 
-    const recentBookings = bookings.slice(0, 5).map((b) => ({
-      id: b._id.toString(),
-      siteId: b.siteId.toString(),
-      buyerName: b.buyerName,
-      buyerPhone: b.buyerPhone,
-      unitRef: b.unitRef,
-      amount: b.amount,
-      tokenAmount: b.tokenAmount,
-      status: b.status,
-      collected: payments
+    const recentBookings = bookings.slice(0, 5).map((b) => {
+      const collected = activePayments
         .filter((p) => p.bookingId.toString() === b._id.toString())
-        .reduce((s, p) => s + p.amount, 0),
-      createdAt: (b as any).createdAt?.toISOString?.() || new Date().toISOString(),
-      updatedAt: (b as any).updatedAt?.toISOString?.() || new Date().toISOString(),
-    }));
+        .reduce((s, p) => s + p.amount, 0);
+      return toBookingDto(b, collected);
+    });
 
-    const recentPayments = payments.slice(0, 5).map((p) => ({
-      id: p._id.toString(),
-      siteId: p.siteId.toString(),
-      bookingId: p.bookingId.toString(),
-      amount: p.amount,
-      mode: p.mode,
-      note: p.note,
-      date: p.date,
-      bankName: p.bankName,
-      bankBranch: p.bankBranch,
-      refNo: p.refNo,
-      createdAt: (p as any).createdAt?.toISOString?.() || new Date().toISOString(),
-    }));
+    const recentPayments = payments.slice(0, 5).map(toPaymentDto);
 
     const lowStock = materials
       .filter((m) => m.stockQty <= m.reorderLevel)

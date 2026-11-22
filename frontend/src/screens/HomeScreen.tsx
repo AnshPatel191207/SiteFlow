@@ -192,6 +192,33 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
     setRefreshing(false);
   }, [load]);
 
+  const getKpiValue = (key: keyof CompanyKPIs): number => {
+    if (activeSiteId && overview) {
+      if (key === 'attendancePct') {
+        const w = overview.workers ?? 0;
+        const pres = (overview.attendanceToday?.present ?? 0) + ((overview.attendanceToday?.half ?? 0) * 0.5);
+        return w > 0 ? Math.round((pres / w) * 100) : (kpis?.attendancePct ?? 0);
+      }
+      if (key === 'totalWorkers') {
+        return overview.workers ?? kpis?.totalWorkers ?? 0;
+      }
+      if (key === 'totalBookingsValue') {
+        return overview.bookings?.value ?? kpis?.totalBookingsValue ?? 0;
+      }
+      if (key === 'totalCollected') {
+        return overview.collected ?? kpis?.totalCollected ?? 0;
+      }
+      if (key === 'outstanding') {
+        return overview.outstanding ?? kpis?.outstanding ?? 0;
+      }
+      if (key === 'lowStockCount') {
+        return overview.lowStock?.length ?? kpis?.lowStockCount ?? 0;
+      }
+    }
+    const val = kpis?.[key];
+    return typeof val === 'number' && !Number.isNaN(val) ? val : 0;
+  };
+
   const userInitial = user?.name ? user.name[0].toUpperCase() : 'U';
   const roleName = user?.role ? user.role.toUpperCase() : 'STAFF';
 
@@ -258,7 +285,7 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
                 {loading && !kpis
                   ? allowedKpis.map((_, i) => <Skeleton key={i} height={55} style={{ width: tileWidth, borderRadius: 20 }} />)
                   : allowedKpis.map((m) => {
-                    const raw = kpis ? kpis[m.key] : 0;
+                    const raw = getKpiValue(m.key);
                     const val = m.money ? fmtCompact(raw) : `${raw}${m.suffix || ''}`;
                     return (
                       <TouchableOpacity accessibilityRole="button" accessibilityLabel={m.label} onPress={() => {
