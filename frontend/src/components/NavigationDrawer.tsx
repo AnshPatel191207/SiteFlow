@@ -83,7 +83,7 @@ const SITE_OPS_NAV_ITEMS: NavItemDef[] = [
   },
   {
     key: 'Workers',
-    label: 'Workers & Trades',
+    label: 'Workers',
     sublabel: 'Masons, Plumbers & Subcontractors',
     icon: 'people',
   },
@@ -163,226 +163,226 @@ export default function NavigationDrawer({ permanent = false }: { permanent?: bo
   const roleName = user?.role ? user.role.toUpperCase() : 'STAFF';
 
   const panel = (
-        <Animated.View
-          style={[
-            styles.drawerWrap,
-            {
-              width: permanent ? 252 : DRAWER_WIDTH,
-              transform: permanent ? [] : [{ translateX: animSlide }],
-            },
-          ]}
+    <Animated.View
+      style={[
+        styles.drawerWrap,
+        {
+          width: permanent ? 252 : DRAWER_WIDTH,
+          transform: permanent ? [] : [{ translateX: animSlide }],
+        },
+      ]}
+    >
+      <LinearGradient
+        colors={
+          isDark
+            ? ['#0B1120', '#0F172A', '#020617']
+            : ['#FFFFFF', '#F8FAFC', '#EFF6FF']
+        }
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <SafeAreaView style={styles.drawerInner} edges={['top', 'bottom']}>
+        {/* Drawer Header */}
+        <View style={styles.drawerHeader}>
+          <View style={styles.brandRow}>
+            <View style={styles.logoBadge}>
+              <Image
+                source={isDark ? require('../../assets/icon.png') : require('../../assets/icon-light.png')}
+                style={styles.logoImage}
+                resizeMode="cover"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.brandTitle}>SiteFlow</Text>
+              <Text style={styles.brandSubtitle}>Construction ERP</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Theme: ${mode}. Switch to ${nextMode}`}
+            style={[styles.closeBtn, { marginRight: permanent ? 0 : 6 }]} onPress={() => void setMode(nextMode)}>
+            <Ionicons name={mode === 'system' ? 'desktop-outline' : mode === 'light' ? 'sunny-outline' : 'moon-outline'} size={20} color={c.subtext} />
+          </TouchableOpacity>
+          {!permanent && <TouchableOpacity
+            onPress={closeDrawer}
+            style={styles.closeBtn}
+            activeOpacity={0.7}
+            accessibilityLabel="Close navigation menu"
+          >
+            <Ionicons name="close" size={20} color={isDark ? '#94A3B8' : c.subtext} />
+          </TouchableOpacity>}
+        </View>
+
+        {/* Active Project Ribbon */}
+        <TouchableOpacity
+          style={styles.activeProjectCard}
+          onPress={() => handleSelectScreen('Sites')}
+          activeOpacity={0.8}
         >
-          <LinearGradient
-            colors={
-              isDark
-                ? ['#0B1120', '#0F172A', '#020617']
-                : ['#FFFFFF', '#F8FAFC', '#EFF6FF']
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
+          <View style={styles.activeProjectIndicator}>
+            <View style={styles.pulseDot} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.activeProjectOverline}>ACTIVE PROJECT</Text>
+            <Text style={styles.activeProjectName} numberOfLines={1}>
+              {activeSite?.name || 'No Project Selected'}
+            </Text>
+            <Text style={styles.activeProjectLocation} numberOfLines={1}>
+              {activeSite?.location || 'Tap to switch site'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={c.accent} />
+        </TouchableOpacity>
 
-          <SafeAreaView style={styles.drawerInner} edges={['top', 'bottom']}>
-            {/* Drawer Header */}
-            <View style={styles.drawerHeader}>
-              <View style={styles.brandRow}>
-                <View style={styles.logoBadge}>
-                  <Image
-                    source={isDark ? require('../../assets/icon.png') : require('../../assets/icon-light.png')}
-                    style={styles.logoImage}
-                    resizeMode="cover"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.brandTitle}>SiteFlow</Text>
-                  <Text style={styles.brandSubtitle}>Construction ERP</Text>
-                </View>
-              </View>
+        {/* Scrollable Navigation Items */}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.navScrollContent}
+        >
+          {/* Section 1: Main Operations */}
+          {PRIMARY_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).length > 0 && (
+            <>
+              <Text style={styles.navSectionHeading}>OPERATIONS</Text>
+              <View style={styles.navGroup}>
+                {PRIMARY_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).map((item) => {
+                  const isActive = currentScreen === item.key;
+                  const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
 
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Theme: ${mode}. Switch to ${nextMode}`}
-                style={[styles.closeBtn,{marginRight: permanent ? 0 : 6}]} onPress={() => void setMode(nextMode)}>
-                <Ionicons name={mode === 'system' ? 'desktop-outline' : mode === 'light' ? 'sunny-outline' : 'moon-outline'} size={20} color={c.subtext}/>
-              </TouchableOpacity>
-              {!permanent && <TouchableOpacity
-                onPress={closeDrawer}
-                style={styles.closeBtn}
-                activeOpacity={0.7}
-                accessibilityLabel="Close navigation menu"
-              >
-                <Ionicons name="close" size={20} color={isDark ? '#94A3B8' : c.subtext} />
-              </TouchableOpacity>}
-            </View>
-
-            {/* Active Project Ribbon */}
-            <TouchableOpacity
-              style={styles.activeProjectCard}
-              onPress={() => handleSelectScreen('Sites')}
-              activeOpacity={0.8}
-            >
-              <View style={styles.activeProjectIndicator}>
-                <View style={styles.pulseDot} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.activeProjectOverline}>ACTIVE PROJECT</Text>
-                <Text style={styles.activeProjectName} numberOfLines={1}>
-                  {activeSite?.name || 'No Project Selected'}
-                </Text>
-                <Text style={styles.activeProjectLocation} numberOfLines={1}>
-                  {activeSite?.location || 'Tap to switch site'}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={c.accent} />
-            </TouchableOpacity>
-
-            {/* Scrollable Navigation Items */}
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.navScrollContent}
-            >
-              {/* Section 1: Main Operations */}
-              {PRIMARY_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).length > 0 && (
-                <>
-                  <Text style={styles.navSectionHeading}>OPERATIONS</Text>
-                  <View style={styles.navGroup}>
-                    {PRIMARY_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).map((item) => {
-                      const isActive = currentScreen === item.key;
-                      const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
-
-                      return (
-                        <TouchableOpacity
-                          key={item.key}
-                          onPress={() => handleSelectScreen(item.key)}
-                          style={[styles.navItem, isActive && styles.navItemActive]}
-                          activeOpacity={0.75}
-                        >
-                          {isActive && (
-                            <LinearGradient
-                              colors={
-                                isDark
-                                  ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
-                                  : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
-                              }
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 0 }}
-                              style={StyleSheet.absoluteFill}
-                            />
-                          )}
-                          <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
-                            <Ionicons
-                              name={iconName}
-                              size={19}
-                              color={isActive ? c.accent : c.subtext}
-                            />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                              <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
-                                {item.label}
-                              </Text>
-                              {item.badge && (
-                                <View style={styles.itemBadge}>
-                                  <Text style={styles.itemBadgeText}>{item.badge}</Text>
-                                </View>
-                              )}
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
+                      onPress={() => handleSelectScreen(item.key)}
+                      style={[styles.navItem, isActive && styles.navItemActive]}
+                      activeOpacity={0.75}
+                    >
+                      {isActive && (
+                        <LinearGradient
+                          colors={
+                            isDark
+                              ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
+                              : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
+                          }
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 0 }}
+                          style={StyleSheet.absoluteFill}
+                        />
+                      )}
+                      <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
+                        <Ionicons
+                          name={iconName}
+                          size={19}
+                          color={isActive ? c.accent : c.subtext}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
+                            {item.label}
+                          </Text>
+                          {item.badge && (
+                            <View style={styles.itemBadge}>
+                              <Text style={styles.itemBadgeText}>{item.badge}</Text>
                             </View>
-                            <Text style={styles.navSublabel} numberOfLines={1}>
-                              {item.sublabel}
-                            </Text>
-                          </View>
-                          {isActive && <View style={styles.activeBar} />}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </>
-              )}
-
-              {/* Section 2: Site Management */}
-              {SITE_OPS_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).length > 0 && (
-                <>
-                  <Text style={styles.navSectionHeading}>SITE MANAGEMENT</Text>
-                  <View style={styles.navGroup}>
-                    {SITE_OPS_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).map((item) => {
-                      const isActive = currentScreen === item.key;
-                      const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
-
-                      return (
-                        <TouchableOpacity
-                          key={item.key}
-                          onPress={() => handleSelectScreen(item.key)}
-                          style={[styles.navItem, isActive && styles.navItemActive]}
-                          activeOpacity={0.75}
-                        >
-                          {isActive && (
-                            <LinearGradient
-                              colors={
-                                isDark
-                                  ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
-                                  : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
-                              }
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 0 }}
-                              style={StyleSheet.absoluteFill}
-                            />
                           )}
-                          <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
-                            <Ionicons
-                              name={iconName}
-                              size={19}
-                              color={isActive ? c.accent : c.subtext}
-                            />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
-                              {item.label}
-                            </Text>
-                            <Text style={styles.navSublabel} numberOfLines={1}>
-                              {item.sublabel}
-                            </Text>
-                          </View>
-                          {isActive && <View style={styles.activeBar} />}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </>
-              )}
-
-            </ScrollView>
-
-            {/* Drawer Footer: User Profile & Logout */}
-            <View style={styles.drawerFooter}>
-              <View style={styles.userProfileRow}>
-                <View style={styles.userAvatar}>
-                  <Text style={styles.userAvatarText}>{userInitial}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.userName} numberOfLines={1}>
-                    {user?.name || 'Administrator'}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 }}>
-                    <View style={styles.userRolePill}>
-                      <Text style={styles.userRoleText}>{roleName}</Text>
-                    </View>
-                    <Text style={styles.userEmail} numberOfLines={1}>
-                      {user?.email || ''}
-                    </Text>
-                  </View>
-                </View>
+                        </View>
+                        <Text style={styles.navSublabel} numberOfLines={1}>
+                          {item.sublabel}
+                        </Text>
+                      </View>
+                      {isActive && <View style={styles.activeBar} />}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
+            </>
+          )}
 
-              <TouchableOpacity
-                onPress={handleLogout}
-                style={styles.logoutBtn}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="log-out-outline" size={18} color={c.danger} />
-                <Text style={styles.logoutText}>Sign Out</Text>
-              </TouchableOpacity>
+          {/* Section 2: Site Management */}
+          {SITE_OPS_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).length > 0 && (
+            <>
+              <Text style={styles.navSectionHeading}>SITE MANAGEMENT</Text>
+              <View style={styles.navGroup}>
+                {SITE_OPS_NAV_ITEMS.filter((item) => canAccessScreen(user?.role, item.key)).map((item) => {
+                  const isActive = currentScreen === item.key;
+                  const iconName = (isActive ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
+
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
+                      onPress={() => handleSelectScreen(item.key)}
+                      style={[styles.navItem, isActive && styles.navItemActive]}
+                      activeOpacity={0.75}
+                    >
+                      {isActive && (
+                        <LinearGradient
+                          colors={
+                            isDark
+                              ? ['rgba(56, 189, 248, 0.18)', 'rgba(56, 189, 248, 0.05)']
+                              : ['rgba(2, 132, 199, 0.14)', 'rgba(2, 132, 199, 0.04)']
+                          }
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 0 }}
+                          style={StyleSheet.absoluteFill}
+                        />
+                      )}
+                      <View style={[styles.navIconBox, isActive && styles.navIconBoxActive]}>
+                        <Ionicons
+                          name={iconName}
+                          size={19}
+                          color={isActive ? c.accent : c.subtext}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
+                          {item.label}
+                        </Text>
+                        <Text style={styles.navSublabel} numberOfLines={1}>
+                          {item.sublabel}
+                        </Text>
+                      </View>
+                      {isActive && <View style={styles.activeBar} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </>
+          )}
+
+        </ScrollView>
+
+        {/* Drawer Footer: User Profile & Logout */}
+        <View style={styles.drawerFooter}>
+          <View style={styles.userProfileRow}>
+            <View style={styles.userAvatar}>
+              <Text style={styles.userAvatarText}>{userInitial}</Text>
             </View>
-          </SafeAreaView>
-        </Animated.View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.userName} numberOfLines={1}>
+                {user?.name || 'Administrator'}
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 }}>
+                <View style={styles.userRolePill}>
+                  <Text style={styles.userRoleText}>{roleName}</Text>
+                </View>
+                <Text style={styles.userEmail} numberOfLines={1}>
+                  {user?.email || ''}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            onPress={handleLogout}
+            style={styles.logoutBtn}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="log-out-outline" size={18} color={c.danger} />
+            <Text style={styles.logoutText}>Sign Out</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    </Animated.View>
   );
   if (permanent) return panel;
   return (

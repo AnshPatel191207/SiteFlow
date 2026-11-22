@@ -130,6 +130,9 @@ export function generateReceiptHtml(data: ReceiptData): string {
     .replace(/^(?:ref|ref\s*no\.?|reference)\s*[:\-]?\s*/i, '')
     .trim();
 
+  const amtText = formattedAmount ? formattedAmount + '/-' : '';
+  const amountFontSize = Math.max(22, Math.min(32, Math.floor((255 / Math.max(amtText.length, 1)) * 1.65)));
+
   const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const namesFontSize = buyerName.length > 70 ? 13 : buyerName.length > 45 ? 15 : 18;
   const namesLineHeight = buyerName.length > 70 ? 36 : buyerName.length > 45 ? 40 : 47;
@@ -144,13 +147,14 @@ export function generateReceiptHtml(data: ReceiptData): string {
     .names{position:absolute;left:201px;top:318px;width:898px;overflow-wrap:anywhere}
     .names:before{content:'';float:left;width:333px;height:46px}
     .branch{position:absolute;left:200px;top:557px;font-size:17px}
+    .amount-box{position:absolute;left:262px;top:614px;width:265px;height:56px;line-height:56px;display:flex;align-items:center;font-weight:800;color:#1a1a1a;letter-spacing:0.5px;white-space:nowrap}
     </style></head><body><div class="sheet"><div class="paper"><img alt="" src="${receiptArtwork}">
     ${field(261,306,168,date)}${field(898,306,200,receiptNo)}
     <div class="names" style="font-size:${namesFontSize}px;line-height:${namesLineHeight}px">${escape(buyerName)}</div>
     ${field(381,448,716,finalWords)}${field(530,500,567,cleanPaymentMode)}
     ${field(315,547,598,bankName)}${field(978,547,120,effectiveChequeDate)}
     <span class="branch">Bank branch :</span>${field(315,577,494,bankBranch)}
-    ${field(263,644,264,formattedAmount ? formattedAmount + '/-' : '')}
+    <div class="amount-box" style="font-size:${amountFontSize}px">${escape(amtText)}</div>
     </div></div></body></html>`;
 
 }
