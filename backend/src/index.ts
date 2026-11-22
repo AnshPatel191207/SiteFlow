@@ -46,6 +46,10 @@ if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
   app.listen(port, () => {
     // eslint-disable-next-line no-console
     console.log(`[server] SiteFlow API listening on :${port}`);
+    void connectDB().catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error('[db] Initial connection error:', err.message);
+    });
   });
 }
 

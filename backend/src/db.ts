@@ -1,10 +1,16 @@
 import mongoose from 'mongoose';
 
-let isConnected = false;
+let cachedPromise: Promise<typeof mongoose> | null = null;
 
-export async function connectDB(): Promise<void> {
-  if (isConnected && mongoose.connection.readyState === 1) {
-    return;
+export async function connectDB(): Promise<typeof mongoose> {
+  // If already connected, reuse existing connection
+  if (mongoose.connection.readyState === 1) {
+    return mongoose;
+  }
+
+  // If connection is in progress, await it
+  if (cachedPromise) {
+    return cachedPromise;
   }
 
   const uri = process.env.MONGODB_URI;
@@ -13,11 +19,23 @@ export async function connectDB(): Promise<void> {
   }
 
   mongoose.set('strictQuery', true);
-  const db = await mongoose.connect(uri, {
-    bufferCommands: false,
-  });
 
-  isConnected = db.connections[0].readyState === 1;
-  // eslint-disable-next-line no-console
-  console.log('[db] Connected to MongoDB');
+  cachedPromise = mongoose
+    .connect(uri, {
+      // Do not disable bufferCommands; allow Mongoose to buffer commands while connecting
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 15000,
+    })
+    .then((m) => {
+      // eslint-disable-next-line no-console
+      console.log('[db] Connected to MongoDB');
+      return m;
+    })
+    .catch((err) => {
+      cachedPromise = null;
+      throw err;
+    });
+
+  return cachedPromise;
 }
+
