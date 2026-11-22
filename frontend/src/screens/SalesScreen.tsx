@@ -195,6 +195,11 @@ export default function SalesScreen(): React.ReactElement {
   const [b3Religion, setB3Religion] = useState('હિન્દુ');
   const [b3Address, setB3Address] = useState('');
 
+  // Sale Agreement details for Sale Deed
+  const [docAgreementNo, setDocAgreementNo] = useState('');
+  const [docAgreementDate, setDocAgreementDate] = useState(todayDDMMYYYY());
+  const [inventory, setInventory] = useState<FlatShopInventory[]>([]);
+
   const openDocModal = (b: Booking) => {
     const contact = customers.find(customer => isBookingContact(customer, b));
     setDocTarget(b);
@@ -207,6 +212,8 @@ export default function SalesScreen(): React.ReactElement {
     setDocOccupation('');
     setDocReligion(contact?.religion || (b as any).buyerReligion || 'હિન્દુ');
     setDocAddress('');
+    setDocAgreementNo((b as any).agreementNo || '');
+    setDocAgreementDate((b as any).agreementDate ? toDDMMYYYY((b as any).agreementDate) : todayDDMMYYYY());
 
     const jb1 = (b.jointBuyers && b.jointBuyers[0]) || (contact?.jointBuyers && contact?.jointBuyers[0]);
     if (jb1) {
@@ -325,16 +332,18 @@ export default function SalesScreen(): React.ReactElement {
         return;
       }
       try {
-        const [{ bookings: b }, { customers: cList }, { payments: pList }, bList] = await Promise.all([
+        const [{ bookings: b }, { customers: cList }, { payments: pList }, bList, invList] = await Promise.all([
           api.getBookings(activeSiteId),
           api.getCustomers(activeSiteId),
           api.getSitePayments(activeSiteId),
           api.brokers(activeSiteId).catch(() => ({ brokers: [] })),
+          api.getInventory(activeSiteId).catch(() => ({ inventory: [] })),
         ]);
         setBookings(b);
         setCustomers(cList);
         setPayments(pList.filter(payment => !payment.receiptDeleted));
         setBrokers(bList.brokers || []);
+        setInventory(invList?.inventory || []);
       } finally {
         setLoading(false);
       }
@@ -797,6 +806,8 @@ export default function SalesScreen(): React.ReactElement {
           buyerReligion: docReligion.trim() || undefined,
           buyerAddress: docAddress.trim() || undefined,
           jointBuyers,
+          agreementNo: docAgreementNo.trim() || undefined,
+          agreementDate: docAgreementDate.trim() || undefined,
         };
 
         if (kind === 'agreement') {
@@ -998,6 +1009,12 @@ export default function SalesScreen(): React.ReactElement {
                       const done = pct >= 100;
                       const bookingPayments = payments.filter((p) => p.bookingId === item.id);
                       const isExpanded = !!expandedBookingPayments[item.id];
+                      const matchedUnit = inventory.find(
+                        (u) => u.unitNo.toLowerCase() === (item.unitRef || '').trim().toLowerCase()
+                      );
+                      const saleDeedAmt = matchedUnit?.saleDeedAmount || item.amount;
+                      const tenPctAmt = Math.round(saleDeedAmt * 0.1);
+                      const isAgreementDue = tenPctAmt > 0 && item.collected >= tenPctAmt;
                       return (
                         <Card>
                           <View style={styles.bTop}>
@@ -1045,6 +1062,32 @@ export default function SalesScreen(): React.ReactElement {
                               <Text style={styles.pctText}>Bal {fmtMoney(Math.max(0, item.amount - item.collected))}</Text>
                             </View>
                           </View>
+
+                          {isAgreementDue && (
+                            <View style={styles.agreementDueBanner}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                <View style={styles.agreementDueIcon}>
+                                  <Ionicons name="document-text" size={17} color="#d97706" />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={styles.agreementDueTitle}>
+                                    Time to make Sale Agreement (બનાખત કરવાનો સમય થયો છે)
+                                  </Text>
+                                  <Text style={styles.agreementDueSub}>
+                                    10%+ collected ({fmtMoney(item.collected)} / {fmtMoney(saleDeedAmt)} deed amount)
+                                  </Text>
+                                </View>
+                              </View>
+                              <TouchableOpacity
+                                style={styles.agreementDueBtn}
+                                onPress={() => openDocModal(item)}
+                                activeOpacity={0.8}
+                              >
+                                <Text style={styles.agreementDueBtnText}>Make Agreement</Text>
+                                <Ionicons name="arrow-forward" size={13} color="#fff" />
+                              </TouchableOpacity>
+                            </View>
+                          )}
 
                           <View style={styles.actions}>
                             <Button
@@ -2063,6 +2106,39 @@ export default function SalesScreen(): React.ReactElement {
                   </View>
                 </View>
 
+                {/* Sale Agreement Reference for Sale Deed only */}
+                <View style={{ marginTop: 6, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="document-text-outline" size={16} color={c.accent} />
+                    <Text style={{ fontWeight: '800', color: c.text, fontSize: 13 }}>
+                      Sale Agreement Details (વેચાણ દસ્તાવેજ માટે બનાખતની વિગત)
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 11, color: c.subtext }}>
+                    વેચાણ દસ્તાવેજ (Sale Deed) પેજ નં. ૭ કલમ (H) માં નોંધવા માટે અગાઉ થયેલ રજીસ્ટર્ડ બાનાખત નંબર અને તારીખ દાખલ કરો:
+                  </Text>
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 1 }}>
+                      <Field label="બાનાખત અનુક્રમ નં. (Agreement Reg No.)">
+                        <TextInput
+                          value={docAgreementNo}
+                          onChangeText={setDocAgreementNo}
+                          placeholder="દા.ત. 12345"
+                        />
+                      </Field>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Field label="બાનાખત તારીખ (Agreement Date)">
+                        <TextInput
+                          value={docAgreementDate}
+                          onChangeText={setDocAgreementDate}
+                          placeholder="DD-MM-YYYY"
+                        />
+                      </Field>
+                    </View>
+                  </View>
+                </View>
+
                 <View style={{ gap: 10, marginTop: 10, marginBottom: 10 }}>
                   <Button
                     title="૧. બાનાખતનો કરાર (27 Pages PDF)"
@@ -2145,6 +2221,51 @@ export default function SalesScreen(): React.ReactElement {
     amtValue: { fontSize: 16, fontWeight: '800', color: c.text, marginTop: 2 },
     pctRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
     pctText: { fontSize: 11, color: c.subtext, fontWeight: '600' },
+    agreementDueBanner: {
+      marginTop: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      backgroundColor: isDark ? 'rgba(217, 119, 6, 0.15)' : '#fffbeb',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(245, 158, 11, 0.4)' : '#fde68a',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    agreementDueIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#fef3c7',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    agreementDueTitle: {
+      fontSize: 12,
+      fontWeight: '800',
+      color: isDark ? '#fbbf24' : '#b45309',
+    },
+    agreementDueSub: {
+      fontSize: 11,
+      color: isDark ? '#fcd34d' : '#92400e',
+      marginTop: 2,
+    },
+    agreementDueBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: '#d97706',
+      paddingVertical: 7,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+    },
+    agreementDueBtnText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: '#fff',
+    },
     actions: { flexDirection: 'row', gap: 8, marginTop: 14, alignItems: 'center' },
     trash: {
       width: 38,

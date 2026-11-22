@@ -978,10 +978,10 @@ export async function dispatch(input: {
     return { customer: newCustomer };
   }
 
-  const contactPath = input.path.match(/^\/bookings\/([^/]+)\/contact$/);
+  const contactPath = input.path.match(/^\/(?:sites\/[^/]+\/)?bookings\/([^/]+)\/contact$/);
   const contactBooking = contactPath && database.bookings.find(b => b.id === contactPath[1]);
-  const customerIdMatch = input.path.match(/^\/customers\/([^/]+)$/);
-  if ((customerIdMatch || contactPath) && input.method === 'PATCH') {
+  const customerIdMatch = input.path.match(/^\/(?:sites\/[^/]+\/)?customers\/([^/]+)$/);
+  if ((customerIdMatch || contactPath) && (input.method === 'PATCH' || input.method === 'PUT' || input.method === 'POST')) {
     userFromToken(database, input.token);
     if (contactPath && !contactBooking) throw new ApiError(404,'Booking not found');
     let customer = customerIdMatch ? database.customers.find(c=>c.id===customerIdMatch[1]) : undefined;
@@ -1034,10 +1034,11 @@ export async function dispatch(input: {
   const createdAt = new Date().toISOString();
   const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
   const commit = async <T,>(result: T) => { await saveDb(); return result; };
-  const partnerRoute = input.path.match(/^\/sites\/([^/]+)\/(brokers|monthly-report)$/);
+  const partnerRoute = input.path.match(/^\/(?:sites\/([^/]+)\/)?(brokers|monthly-report)$/);
   if (partnerRoute) {
     userFromToken(database, input.token);
-    const site = database.sites.find(s => s.id === partnerRoute[1]);
+    const siteId = partnerRoute[1] || database.sites[0]?.id;
+    const site = database.sites.find(s => s.id === siteId) || database.sites[0];
     if (!site) throw new ApiError(404,'Site not found');
     if (partnerRoute[2] === 'monthly-report' && input.method === 'GET') {
       const fromDate = input.query?.fromDate || '';

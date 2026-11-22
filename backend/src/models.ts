@@ -400,10 +400,14 @@ export interface IBroker extends Document {
   name: string;
   phone: string;
   firmName?: string;
+  firm?: string;
   reraNo?: string;
   commissionPct?: number;
+  rate?: number;
+  active?: boolean;
   notes?: string;
   leads?: any[];
+  payouts?: any[];
 }
 const brokerSchema = new Schema<IBroker>(
   {
@@ -411,10 +415,14 @@ const brokerSchema = new Schema<IBroker>(
     name: { type: String, required: true },
     phone: { type: String, default: '' },
     firmName: { type: String, default: '' },
+    firm: { type: String, default: '' },
     reraNo: { type: String, default: '' },
     commissionPct: { type: Number, default: 1 },
+    rate: { type: Number, default: 1 },
+    active: { type: Boolean, default: true },
     notes: { type: String, default: '' },
     leads: { type: [Schema.Types.Mixed], default: [] },
+    payouts: { type: [Schema.Types.Mixed], default: [] },
   },
   opts,
 );

@@ -182,6 +182,8 @@ export interface DocContextData {
   buyerReligion?: string;
   buyerAddress?: string;
   jointBuyers?: DocBuyerParty[];
+  agreementNo?: string;
+  agreementDateStr?: string;
   unitNo: string;
   block: string;
   floor: string;
@@ -226,6 +228,8 @@ export function buildDocContext(
     buyerReligion?: string;
     buyerAddress?: string;
     jointBuyers?: DocBuyerParty[];
+    agreementNo?: string;
+    agreementDate?: string;
   },
 ): DocContextData {
   let unit = unitOverride;
@@ -277,6 +281,22 @@ export function buildDocContext(
     'ડિસેમ્બર',
   ];
 
+  let agreementDateStr = '';
+  if (customOverrides?.agreementDate) {
+    const rawDate = customOverrides.agreementDate.trim();
+    if (rawDate.includes('-') || rawDate.includes('/')) {
+      const parts = rawDate.split(/[-/]/);
+      if (parts.length === 3) {
+        if (parts[0].length === 4) {
+          agreementDateStr = `${toGujaratiDigits(parts[2])}/${toGujaratiDigits(parts[1])}/${toGujaratiDigits(parts[0])}`;
+        } else {
+          agreementDateStr = `${toGujaratiDigits(parts[0])}/${toGujaratiDigits(parts[1])}/${toGujaratiDigits(parts[2])}`;
+        }
+      }
+    }
+    if (!agreementDateStr) agreementDateStr = toGujaratiDigits(rawDate);
+  }
+
   return {
     buyerName: customOverrides?.buyerName || booking.buyerName || '....................................',
     buyerNameEnglish: customOverrides?.buyerNameEnglish || booking.buyerNameEnglish || '',
@@ -290,6 +310,8 @@ export function buildDocContext(
     buyerAddress:
       customOverrides?.buyerAddress != null ? customOverrides.buyerAddress : ((booking as any).buyerAddress || ''),
     jointBuyers: customOverrides?.jointBuyers || (booking as any).jointBuyers || [],
+    agreementNo: customOverrides?.agreementNo != null ? customOverrides.agreementNo : ((booking as any).agreementNo || ''),
+    agreementDateStr: agreementDateStr || `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`,
     unitNo,
     block,
     floor,
@@ -823,7 +845,7 @@ export function generateSaleDeedHtml(ctx: DocContextData): string {
       <b>અમો વેચાણ આપનારની છે અને તે રીતે મજકુર યુનિટ સહીતની મજુકર યોજના મજકુર બેંક પાસે ગીરો છે પરંતુ મજકુર યુનીટના વેચાણ સારૂ અમો વેચાણ આપનારે મજકુર બેંકમાં વિનંતી કરતાાં મજકુર બેંક દ્વારા મજકુર યુનીટનું વેચાણ કરવામાં આવે તો કોઈ વાંધા સરખું નથી તે મુજબનું પ્રમાણપત્ર તા. <span class="val-bold">${ctx.dateStr}</span> ના રોજ આપેલ છે અને તે રીતે મજકુર યુનીટનું વેચાણ કરવા અમો વેચાણ આપનાર હકકદાર છીએ.</b>
     </p>
     <p class="p-legal">
-      <b>(એચ)</b>અને આ રીતે મજકુર મીલકતમાં એકતરફવાળા સીવાય અન્ય કોઈનો કોઈપણ જાતનો લાગભાગ હકક, હીત, હીસ્સો, બોજો કે અલાખો નથી મજકુર મીલકત એકતરફવાળા વેચાણ આપનાર આ વેચાણ દસ્તાવેજના બીજીતરફવાળા વેચાણ લેનારને વેચાણ આપતા અગાઉ મજકુર મીલકત અન્ય કોઈને કોઈપણ પ્રકારે તબદીલ, એસાઈન કે ટ્રાન્સફર કરેલ નથી કે વેચાણ, ગીરો કે બક્ષિસ આપેલ નથી તેમજ બીજી અન્ય કોઈપણ રીતે લખી આપેલ નથી મજકુર મીલકત સહીતની મજકુર જમીન ઉપર કોઈનો કોઈપણ પ્રકારનો ખોરાકી, પોષાકી કે રહેઠાણ વિગેરે કોઈપણ જાતનો લાગભાગ, હકક, હિત, હિસ્સો નથી કે પોષાતો નથી તેમજ મજકુર મીલકત કે તેનો કોઈપણ ભાગ કોઈપણ અદાલત કે કચેરીના હુકમથી જપ્તીમાં કે અવલ જપ્તીમાં લેવામાં આવેલ નથી તેમજ મજકુર મીલકત કોઈને વેચવી વેચાવવી નહીં તેવો કોઈપણ જાતનો મનાઈ હુકમ કોઈપણ અદાલત કે કચેરી તરફથી એકતરફવાળા ઉપર નીકળેલ નથી કે બજેલ નથી કે મજકુર મીલકત કે તેનો કોઈપણ ભાગ કોઈપણ યોજના માટે અનામત રાખવામાં આવેલો નથી તેમજ મજકુર મીલકત સહીતની મજકુર જમીન કોઈ એકવીઝીશન, રેકવીઝીશન કે રીઝર્વેશનમાં આવેલ નથી કે તે મુજબના કોઈ પ્રોસીડીંગ્સ એકતરફવાળા ઉપર ચાલતા નથી મજકુર મીલકત સહીતની મજકુર જમીનના તમામ રાઈટ ટાઈટલ કલીયર માર્કેટેબલ અને સેલેબલ છે તેવો પાકો વિશ્વાસ અને ભરોસો વેચાણ લેનારને આપેલ છે તેમજ મજકુર મીલકતના તમામ પ્રકારના રાઈટ, ટાઈટલ, ઈન્ટરેસ્ટ, કારપેટ અને અન્ય એરીયાનું, જમીનનું ક્ષેત્રફળ, બાંધકામની ગુણવત્તા, ફીટીંગ્સ, ફિકચર્સ કોમન સુવિધાઓની યોગ્યતા, વપરાશી એસેસરીઝ અને તેમની ક્ષમતાઓ સહિત વેચાણ લેનારે ચકાસણી કરેલ છે અને તેનાથી વેચાણ લેનારને સંતોષ છે અને થયેલ છે અને તે મજકુર મીલકત તમો વેચાણ લેનાર બીજીતરફવાળાને અમો વેચાણ આપનાર એકતરફવાળા રૂદ્ર ડેવલોપર્સ નામની ભાગીદારી પેઢીએ તા. <span class="val-bold">${ctx.dateStr}</span> ના રોજ ગાંધીનગર (ઝોન-૨) ના મે.સબરજીસ્ટ્રાર સાહેબશ્રીની કચેરીમાં અનુક્રમ નં. <span class="val-bold">${toGujaratiDigits(12345)}</span> થી રજીસ્ટર્ડ બાનાખત કરેલ અને તે બાનાખતમાં નકકી કરેલ કુલ અભરામ ન દાવે અઘાટ વેચાણ કિંમત રૂા.<span class="val-bold">${toGujaratiDigits(ctx.saleDeedAmount)}/-</span> અંકે રૂપીયા <span class="val-bold">${ctx.saleDeedAmountWords}</span> પુરાનો. પુરામાં કુલ અભરામ ન દાવે વેચાણ આપી
+      <b>(એચ)</b>અને આ રીતે મજકુર મીલકતમાં એકતરફવાળા સીવાય અન્ય કોઈનો કોઈપણ જાતનો લાગભાગ હકક, હીત, હીસ્સો, બોજો કે અલાખો નથી મજકુર મીલકત એકતરફવાળા વેચાણ આપનાર આ વેચાણ દસ્તાવેજના બીજીતરફવાળા વેચાણ લેનારને વેચાણ આપતા અગાઉ મજકુર મીલકત અન્ય કોઈને કોઈપણ પ્રકારે તબદીલ, એસાઈન કે ટ્રાન્સફર કરેલ નથી કે વેચાણ, ગીરો કે બક્ષિસ આપેલ નથી તેમજ બીજી અન્ય કોઈપણ રીતે લખી આપેલ નથી મજકુર મીલકત સહીતની મજકુર જમીન ઉપર કોઈનો કોઈપણ પ્રકારનો ખોરાકી, પોષાકી કે રહેઠાણ વિગેરે કોઈપણ જાતનો લાગભાગ, હકક, હિત, હિસ્સો નથી કે પોષાતો નથી તેમજ મજકુર મીલકત કે તેનો કોઈપણ ભાગ કોઈપણ અદાલત કે કચેરીના હુકમથી જપ્તીમાં કે અવલ જપ્તીમાં લેવામાં આવેલ નથી તેમજ મજકુર મીલકત કોઈને વેચવી વેચાવવી નહીં તેવો કોઈપણ જાતનો મનાઈ હુકમ કોઈપણ અદાલત કે કચેરી તરફથી એકતરફવાળા ઉપર નીકળેલ નથી કે બજેલ નથી કે મજકુર મીલકત કે તેનો કોઈપણ ભાગ કોઈપણ યોજના માટે અનામત રાખવામાં આવેલો નથી તેમજ મજકુર મીલકત સહીતની મજકુર જમીન કોઈ એકવીઝીશન, રેકવીઝીશન કે રીઝર્વેશનમાં આવેલ નથી કે તે મુજબના કોઈ પ્રોસીડીંગ્સ એકતરફવાળા ઉપર ચાલતા નથી મજકુર મીલકત સહીતની મજકુર જમીનના તમામ રાઈટ ટાઈટલ કલીયર માર્કેટેબલ અને સેલેબલ છે તેવો પાકો વિશ્વાસ અને ભરોસો વેચાણ લેનારને આપેલ છે તેમજ મજકુર મીલકતના તમામ પ્રકારના રાઈટ, ટાઈટલ, ઈન્ટરેસ્ટ, કારપેટ અને અન્ય એરીયાનું, જમીનનું ક્ષેત્રફળ, બાંધકામની ગુણવત્તા, ફીટીંગ્સ, ફિકચર્સ કોમન સુવિધાઓની યોગ્યતા, વપરાશી એસેસરીઝ અને તેમની ક્ષમતાઓ સહિત વેચાણ લેનારે ચકાસણી કરેલ છે અને તેનાથી વેચાણ લેનારને સંતોષ છે અને થયેલ છે અને તે મજકુર મીલકત તમો વેચાણ લેનાર બીજીતરફવાળાને અમો વેચાણ આપનાર એકતરફવાળા રૂદ્ર ડેવલોપર્સ નામની ભાગીદારી પેઢીએ તા. <span class="val-bold">${ctx.agreementDateStr || ctx.dateStr}</span> ના રોજ ગાંધીનગર (ઝોન-૨) ના મે.સબરજીસ્ટ્રાર સાહેબશ્રીની કચેરીમાં અનુક્રમ નં. <span class="val-bold">${toGujaratiDigits(ctx.agreementNo || '12345')}</span> થી રજીસ્ટર્ડ બાનાખત કરેલ અને તે બાનાખતમાં નકકી કરેલ કુલ અભરામ ન દાવે અઘાટ વેચાણ કિંમત રૂા.<span class="val-bold">${toGujaratiDigits(ctx.saleDeedAmount)}/-</span> અંકે રૂપીયા <span class="val-bold">${ctx.saleDeedAmountWords}</span> પુરાનો. પુરામાં કુલ અભરામ ન દાવે વેચાણ આપી
     </p>
   
     </div>

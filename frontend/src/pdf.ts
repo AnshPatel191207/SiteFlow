@@ -304,6 +304,8 @@ export async function previewAgreementPdf(
     buyerReligion?: string;
     buyerAddress?: string;
     jointBuyers?: DocBuyerParty[];
+    agreementNo?: string;
+    agreementDate?: string;
   },
 ): Promise<void> {
   validateMobile(booking.buyerPhone);
@@ -329,6 +331,8 @@ export async function previewDeedPdf(
     buyerReligion?: string;
     buyerAddress?: string;
     jointBuyers?: DocBuyerParty[];
+    agreementNo?: string;
+    agreementDate?: string;
   },
 ): Promise<void> {
   validateMobile(booking.buyerPhone);

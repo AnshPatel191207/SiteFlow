@@ -664,7 +664,7 @@ r.patch('/bookings/:id', requireAuth, requireRole('owner', 'office'), async (req
   }
 });
 
-r.patch('/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+const handleBookingContactUpdate = async (req: Request, res: Response): Promise<void> => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) {
@@ -747,7 +747,14 @@ r.patch('/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), as
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
-});
+};
+
+r.patch('/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), handleBookingContactUpdate);
+r.put('/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), handleBookingContactUpdate);
+r.post('/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), handleBookingContactUpdate);
+r.patch('/sites/:siteId/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), handleBookingContactUpdate);
+r.put('/sites/:siteId/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), handleBookingContactUpdate);
+r.post('/sites/:siteId/bookings/:id/contact', requireAuth, requireRole('owner', 'office'), handleBookingContactUpdate);
 
 r.delete('/bookings/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
@@ -1034,14 +1041,18 @@ r.delete('/customers/:id', requireAuth, requireRole('owner'), async (req: Reques
 
 const toBrokerDto = (b: any) => ({
   id: b._id.toString(),
-  siteId: b.siteId.toString(),
-  name: b.name,
-  phone: b.phone,
-  firmName: b.firmName,
-  reraNo: b.reraNo,
-  commissionPct: b.commissionPct,
-  notes: b.notes,
+  siteId: b.siteId?.toString?.() || '',
+  name: b.name || '',
+  firm: b.firm || b.firmName || '',
+  phone: b.phone || '',
+  rate: b.rate != null ? b.rate : (b.commissionPct != null ? b.commissionPct : 1),
+  active: b.active !== false,
   leads: b.leads || [],
+  payouts: b.payouts || [],
+  firmName: b.firmName || b.firm || '',
+  reraNo: b.reraNo || '',
+  commissionPct: b.commissionPct != null ? b.commissionPct : (b.rate != null ? b.rate : 1),
+  notes: b.notes || '',
 });
 
 r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
@@ -1252,6 +1263,126 @@ r.get('/sites/:siteId/monthly-report', requireAuth, requireRole('owner', 'office
   }
 });
 
+const handleBrokerPost = async (req: Request, res: Response): Promise<void> => {
+  try {
+    let siteId = req.params.siteId || req.body.siteId;
+    if (!siteId || siteId === 'undefined') {
+      const firstSite = await Site.findOne();
+      siteId = firstSite?._id?.toString() || '';
+    }
+    const body = req.body || {};
+    const kind = body.kind;
+    const action = body.action;
+
+    if (kind === 'profile') {
+      const brokerId = body.brokerId;
+      const name = String(body.name || '').trim();
+      const phone = String(body.phone || '').trim();
+      const firm = String(body.firm || body.firmName || '').trim();
+      const rate = Number(body.rate != null ? body.rate : body.commissionPct) || 1;
+      if (brokerId) {
+        await Broker.findByIdAndUpdate(brokerId, { name, phone, firmName: firm, firm, commissionPct: rate, rate });
+      } else {
+        await Broker.create({ siteId, name, phone, firmName: firm, firm, commissionPct: rate, rate, active: true, leads: [], payouts: [] });
+      }
+    } else if (kind === 'deleteBroker') {
+      if (req.user?.role !== 'owner') {
+        res.status(403).json({ error: 'Forbidden: only owner can delete brokers' });
+        return;
+      }
+      await Broker.findByIdAndDelete(body.brokerId);
+    } else if (kind === 'toggle') {
+      const broker = await Broker.findById(body.brokerId);
+      if (broker) {
+        (broker as any).active = !(broker as any).active;
+        await broker.save();
+      }
+    } else if (kind === 'lead') {
+      const lead = {
+        id: new Types.ObjectId().toString(),
+        name: String(body.name || '').trim(),
+        phone: String(body.phone || '').trim(),
+        interest: String(body.interest || '').trim(),
+        date: todayStr(),
+        stage: 'New',
+      };
+      await Broker.findByIdAndUpdate(body.brokerId, { $push: { leads: lead } });
+    } else if (kind === 'stage') {
+      const broker = await Broker.findById(body.brokerId);
+      if (broker) {
+        broker.leads = (broker.leads || []).map((l: any) => (l.id === body.leadId ? { ...l, stage: body.stage } : l));
+        await broker.save();
+      }
+    } else if (kind === 'convert') {
+      const broker = await Broker.findById(body.brokerId);
+      const booking = await Booking.findById(body.bookingId);
+      if (broker && booking) {
+        const rate = (broker as any).commissionPct || (broker as any).rate || 1;
+        const deal = {
+          bookingId: booking._id.toString(),
+          unit: booking.unitRef,
+          date: todayStr(),
+          amount: booking.amount,
+          rate,
+          commission: Math.round(booking.amount * rate / 100),
+        };
+        broker.leads = (broker.leads || []).map((l: any) => (l.id === body.leadId ? { ...l, deal, stage: 'Won' } : l));
+        await broker.save();
+      }
+    } else if (kind === 'unlinkDeal') {
+      const broker = await Broker.findById(body.brokerId);
+      if (broker) {
+        broker.leads = (broker.leads || []).map((l: any) => (l.id === body.leadId ? { ...l, deal: undefined, stage: 'New' } : l));
+        await broker.save();
+      }
+    } else if (kind === 'deleteLead') {
+      await Broker.findByIdAndUpdate(body.brokerId, { $pull: { leads: { id: body.leadId } } });
+    } else if (kind === 'pay') {
+      const payout = {
+        id: new Types.ObjectId().toString(),
+        date: todayStr(),
+        amount: Number(body.amount) || 0,
+        reference: String(body.reference || '').trim(),
+      };
+      await Broker.findByIdAndUpdate(body.brokerId, { $push: { payouts: payout } });
+    } else if (kind === 'deletePayout') {
+      await Broker.findByIdAndUpdate(body.brokerId, { $pull: { payouts: { id: body.payoutId } } });
+    }
+    // Also support legacy/alternative action field or direct fields
+    else if (action === 'create' || (!action && body.name)) {
+      const name = String(body.name || '').trim();
+      const phone = String(body.phone || '').trim();
+      const firmName = String(body.firmName || body.firm || '').trim();
+      const commissionPct = Number(body.commissionPct != null ? body.commissionPct : body.rate) || 1;
+      await Broker.create({ siteId, name, phone, firmName, firm: firmName, reraNo: body.reraNo || '', commissionPct, rate: commissionPct, active: true, notes: body.notes || '', leads: [], payouts: [] });
+    } else if (action === 'update' && body.brokerId) {
+      await Broker.findByIdAndUpdate(body.brokerId, {
+        name: body.name,
+        phone: body.phone,
+        firmName: body.firmName || body.firm,
+        firm: body.firmName || body.firm,
+        commissionPct: body.commissionPct != null ? body.commissionPct : body.rate,
+        rate: body.commissionPct != null ? body.commissionPct : body.rate,
+        notes: body.notes,
+      });
+    } else if (action === 'delete' && body.brokerId) {
+      if (req.user?.role !== 'owner') {
+        res.status(403).json({ error: 'Forbidden: only owner can delete brokers' });
+        return;
+      }
+      await Broker.findByIdAndDelete(body.brokerId);
+    } else if (action === 'addLead' && body.brokerId && body.lead) {
+      await Broker.findByIdAndUpdate(body.brokerId, { $push: { leads: { ...body.lead, id: new Types.ObjectId().toString() } } });
+    }
+
+    const query = siteId ? { siteId } : {};
+    const brokers = await Broker.find(query).sort({ name: 1 });
+    res.json({ brokers: brokers.map(toBrokerDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 r.get('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
     const brokers = await Broker.find({ siteId: req.params.siteId }).sort({ name: 1 });
@@ -1261,38 +1392,26 @@ r.get('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'acc
   }
 });
 
-r.post('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
+r.get('/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
-    const { action, brokerId, name, phone, firmName, reraNo, commissionPct, notes, lead } = req.body;
-    const { siteId } = req.params;
-
-    if (action === 'delete') {
-      if (req.user?.role !== 'owner') {
-        res.status(403).json({ error: 'Forbidden: only owner can delete brokers' });
-        return;
-      }
-    }
-
-    if (action === 'create') {
-      await Broker.create({ siteId, name, phone, firmName, reraNo, commissionPct, notes, leads: [] });
-    } else if (action === 'update' && brokerId) {
-      await Broker.findByIdAndUpdate(brokerId, { name, phone, firmName, reraNo, commissionPct, notes });
-    } else if (action === 'delete' && brokerId) {
-      await Broker.findByIdAndDelete(brokerId);
-    } else if (action === 'addLead' && brokerId && lead) {
-      await Broker.findByIdAndUpdate(brokerId, { $push: { leads: { ...lead, id: new Types.ObjectId().toString() } } });
-    } else if (action === 'updateLead' && brokerId && lead) {
-      const broker = await Broker.findById(brokerId);
-      if (broker) {
-        broker.leads = (broker.leads || []).map((l: any) => (l.id === lead.id ? { ...l, ...lead } : l));
-        await broker.save();
-      }
-    } else if (action === 'deleteLead' && brokerId && lead?.id) {
-      await Broker.findByIdAndUpdate(brokerId, { $pull: { leads: { id: lead.id } } });
-    }
-
-    const brokers = await Broker.find({ siteId }).sort({ name: 1 });
+    const siteId = req.query.siteId;
+    const query = siteId ? { siteId } : {};
+    const brokers = await Broker.find(query).sort({ name: 1 });
     res.json({ brokers: brokers.map(toBrokerDto) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+r.post('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), handleBrokerPost);
+r.put('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), handleBrokerPost);
+r.post('/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), handleBrokerPost);
+r.put('/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), handleBrokerPost);
+r.patch('/brokers/:id', requireAuth, requireRole('owner', 'office', 'accountant'), handleBrokerPost);
+r.delete('/brokers/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    await Broker.findByIdAndDelete(req.params.id);
+    res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

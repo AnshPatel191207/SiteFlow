@@ -24,6 +24,7 @@ export function createApp(): Express {
   });
 
   app.use('/api', routes);
+  app.use(routes);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'Endpoint not found' });
