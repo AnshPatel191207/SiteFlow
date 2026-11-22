@@ -347,19 +347,23 @@ export async function previewUnitAgreementPdf(
   site?: Site,
   customOverrides?: {
     buyerName?: string;
+    buyerNameEnglish?: string;
     buyerPhone?: string;
     buyerPan?: string;
     buyerAge?: string;
     buyerOccupation?: string;
+    buyerReligion?: string;
     buyerAddress?: string;
     amount?: number;
     tokenAmount?: number;
+    jointBuyers?: DocBuyerParty[];
   },
 ): Promise<void> {
   const dummyBooking: Booking = {
     id: `temp-${unit.id}`,
     siteId: unit.siteId || site?.id || 'site-santora',
     buyerName: customOverrides?.buyerName || '....................................',
+    buyerNameEnglish: customOverrides?.buyerNameEnglish || '',
     buyerPhone: customOverrides?.buyerPhone || '',
     unitRef: unit.unitNo,
     amount: customOverrides?.amount ?? unit.saleDeedAmount ?? 0,
@@ -377,19 +381,23 @@ export async function previewUnitDeedPdf(
   site?: Site,
   customOverrides?: {
     buyerName?: string;
+    buyerNameEnglish?: string;
     buyerPhone?: string;
     buyerPan?: string;
     buyerAge?: string;
     buyerOccupation?: string;
+    buyerReligion?: string;
     buyerAddress?: string;
     amount?: number;
     tokenAmount?: number;
+    jointBuyers?: DocBuyerParty[];
   },
 ): Promise<void> {
   const dummyBooking: Booking = {
     id: `temp-${unit.id}`,
     siteId: unit.siteId || site?.id || 'site-santora',
     buyerName: customOverrides?.buyerName || '....................................',
+    buyerNameEnglish: customOverrides?.buyerNameEnglish || '',
     buyerPhone: customOverrides?.buyerPhone || '',
     unitRef: unit.unitNo,
     amount: customOverrides?.amount ?? unit.saleDeedAmount ?? 0,

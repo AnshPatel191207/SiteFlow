@@ -172,7 +172,7 @@ export default function SalesScreen(): React.ReactElement {
   const [docPhone, setDocPhone] = useState('');
   const [docBusy, setDocBusy] = useState(false);
 
-  // Joint Buyer (Buyer 2) state
+  // Joint Buyer 2 state
   const [hasBuyer2, setHasBuyer2] = useState(false);
   const [b2NameGujarati, setB2NameGujarati] = useState('');
   const [b2NameEnglish, setB2NameEnglish] = useState('');
@@ -181,6 +181,16 @@ export default function SalesScreen(): React.ReactElement {
   const [b2Occupation, setB2Occupation] = useState('');
   const [b2Religion, setB2Religion] = useState('હિન્દુ');
   const [b2Address, setB2Address] = useState('');
+
+  // Joint Buyer 3 state
+  const [hasBuyer3, setHasBuyer3] = useState(false);
+  const [b3NameGujarati, setB3NameGujarati] = useState('');
+  const [b3NameEnglish, setB3NameEnglish] = useState('');
+  const [b3Pan, setB3Pan] = useState('');
+  const [b3Age, setB3Age] = useState('પુખ્ત');
+  const [b3Occupation, setB3Occupation] = useState('');
+  const [b3Religion, setB3Religion] = useState('હિન્દુ');
+  const [b3Address, setB3Address] = useState('');
 
   const openDocModal = (b: Booking) => {
     const contact = customers.find(customer => isBookingContact(customer, b));
@@ -195,16 +205,16 @@ export default function SalesScreen(): React.ReactElement {
     setDocReligion(contact?.religion || (b as any).buyerReligion || 'હિન્દુ');
     setDocAddress('');
 
-    const jb = (b.jointBuyers && b.jointBuyers[0]) || (contact?.jointBuyers && contact?.jointBuyers[0]);
-    if (jb) {
+    const jb1 = (b.jointBuyers && b.jointBuyers[0]) || (contact?.jointBuyers && contact?.jointBuyers[0]);
+    if (jb1) {
       setHasBuyer2(true);
-      setB2NameGujarati(jb.name || '');
-      setB2NameEnglish(jb.nameEnglish || '');
-      setB2Pan(jb.pan || '');
-      setB2Age(jb.age || 'પુખ્ત');
-      setB2Occupation(jb.occupation || '');
-      setB2Religion(jb.religion || 'હિન્દુ');
-      setB2Address(jb.address || '');
+      setB2NameGujarati(jb1.name || '');
+      setB2NameEnglish(jb1.nameEnglish || '');
+      setB2Pan(jb1.pan || '');
+      setB2Age(jb1.age || 'પુખ્ત');
+      setB2Occupation(jb1.occupation || '');
+      setB2Religion(jb1.religion || 'હિન્દુ');
+      setB2Address(jb1.address || '');
     } else {
       setHasBuyer2(false);
       setB2NameGujarati('');
@@ -214,6 +224,27 @@ export default function SalesScreen(): React.ReactElement {
       setB2Occupation('');
       setB2Religion('હિન્દુ');
       setB2Address('');
+    }
+
+    const jb2 = (b.jointBuyers && b.jointBuyers[1]) || (contact?.jointBuyers && contact?.jointBuyers[1]);
+    if (jb2) {
+      setHasBuyer3(true);
+      setB3NameGujarati(jb2.name || '');
+      setB3NameEnglish(jb2.nameEnglish || '');
+      setB3Pan(jb2.pan || '');
+      setB3Age(jb2.age || 'પુખ્ત');
+      setB3Occupation(jb2.occupation || '');
+      setB3Religion(jb2.religion || 'હિન્દુ');
+      setB3Address(jb2.address || '');
+    } else {
+      setHasBuyer3(false);
+      setB3NameGujarati('');
+      setB3NameEnglish('');
+      setB3Pan('');
+      setB3Age('પુખ્ત');
+      setB3Occupation('');
+      setB3Religion('હિન્દુ');
+      setB3Address('');
     }
   };
 
@@ -229,6 +260,29 @@ export default function SalesScreen(): React.ReactElement {
       setDocReligion(foundCust.religion || 'હિન્દુ');
       setDocAddress(foundCust.address || '');
       setDocPhone(foundCust.phone || '');
+
+      const jb1 = foundCust.jointBuyers && foundCust.jointBuyers[0];
+      if (jb1) {
+        setHasBuyer2(true);
+        setB2NameGujarati(jb1.name || '');
+        setB2NameEnglish(jb1.nameEnglish || '');
+        setB2Pan(jb1.pan || '');
+        setB2Age(jb1.age || 'પુખ્ત');
+        setB2Occupation(jb1.occupation || '');
+        setB2Religion(jb1.religion || 'હિન્દુ');
+        setB2Address(jb1.address || '');
+      }
+      const jb2 = foundCust.jointBuyers && foundCust.jointBuyers[1];
+      if (jb2) {
+        setHasBuyer3(true);
+        setB3NameGujarati(jb2.name || '');
+        setB3NameEnglish(jb2.nameEnglish || '');
+        setB3Pan(jb2.pan || '');
+        setB3Age(jb2.age || 'પુખ્ત');
+        setB3Occupation(jb2.occupation || '');
+        setB3Religion(jb2.religion || 'હિન્દુ');
+        setB3Address(jb2.address || '');
+      }
     } else if (docTarget) {
       setDocNameGujarati(docTarget.buyerName);
       setDocNameEnglish(docTarget.buyerNameEnglish || '');
@@ -662,15 +716,29 @@ export default function SalesScreen(): React.ReactElement {
     const b = { ...docTarget, buyerName: docNameGujarati || docTarget.buyerName, buyerPhone: docPhone.trim() };
     setDocBusy(true);
     try {
-      const jointBuyers: JointBuyer[] = hasBuyer2 && b2NameGujarati.trim() ? [{
-        name: b2NameGujarati.trim(),
-        nameEnglish: b2NameEnglish.trim().toUpperCase(),
-        pan: b2Pan.trim(),
-        age: b2Age.trim() || 'પુખ્ત',
-        occupation: b2Occupation.trim(),
-        religion: b2Religion.trim(),
-        address: b2Address.trim() || docAddress.trim(),
-      }] : [];
+      const jointBuyers: JointBuyer[] = [];
+      if (hasBuyer2 && b2NameGujarati.trim()) {
+        jointBuyers.push({
+          name: b2NameGujarati.trim(),
+          nameEnglish: b2NameEnglish.trim().toUpperCase(),
+          pan: b2Pan.trim(),
+          age: b2Age.trim() || 'પુખ્ત',
+          occupation: b2Occupation.trim(),
+          religion: b2Religion.trim(),
+          address: b2Address.trim() || docAddress.trim(),
+        });
+      }
+      if (hasBuyer3 && b3NameGujarati.trim()) {
+        jointBuyers.push({
+          name: b3NameGujarati.trim(),
+          nameEnglish: b3NameEnglish.trim().toUpperCase(),
+          pan: b3Pan.trim(),
+          age: b3Age.trim() || 'પુખ્ત',
+          occupation: b3Occupation.trim(),
+          religion: b3Religion.trim(),
+          address: b3Address.trim() || docAddress.trim(),
+        });
+      }
 
       const overrides = {
         buyerName: docNameGujarati.trim() || b.buyerName,
@@ -1779,6 +1847,83 @@ export default function SalesScreen(): React.ReactElement {
                     <TextInput
                       value={b2Address}
                       onChangeText={setB2Address}
+                      placeholder="Leave blank to use main address above"
+                    />
+                  </Field>
+                </View>
+              )}
+
+              {/* Joint Buyer (૩) Toggle & Form */}
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  borderRadius: 8,
+                  backgroundColor: hasBuyer3 ? c.accentSoft : c.hairline,
+                  marginTop: 6,
+                  gap: 8,
+                }}
+                onPress={() => setHasBuyer3(!hasBuyer3)}
+              >
+                <Ionicons
+                  name={hasBuyer3 ? 'checkbox-outline' : 'square-outline'}
+                  size={20}
+                  color={hasBuyer3 ? c.accent : c.subtext}
+                />
+                <Text style={{ fontWeight: '700', color: c.text, fontSize: 13 }}>
+                  + Add Joint Buyer (૩) વેચાણ લેનાર
+                </Text>
+              </TouchableOpacity>
+
+              {hasBuyer3 && (
+                <View style={{ gap: 10, padding: 12, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, marginTop: 4 }}>
+                  <Text style={{ fontWeight: '800', color: c.accent, fontSize: 13 }}>
+                    (૩) ત્રીજા જોઈન્ટ ખરીદનાર વિગત / Joint Buyer 3 Details
+                  </Text>
+                  <Field label="Full Name / પૂરું નામ (ગુજરાતી)">
+                    <TextInput
+                      value={b3NameGujarati}
+                      onChangeText={setB3NameGujarati}
+                      placeholder="દા.ત. દર્શનાબેન અતુલકુમાર પટેલ"
+                    />
+                  </Field>
+                  <Field label="Full Name in English (CAPITALS)">
+                    <TextInput
+                      value={b3NameEnglish}
+                      onChangeText={t => setB3NameEnglish(t.toUpperCase())}
+                      placeholder="e.g. DARSHANABEN ATULKUMAR PATEL"
+                      autoCapitalize="characters"
+                    />
+                  </Field>
+                  <Field label="PAN No. (પાન નંબર)">
+                    <TextInput
+                      value={b3Pan}
+                      onChangeText={t => setB3Pan(t.toUpperCase())}
+                      placeholder="e.g. ABCDE1234F"
+                      autoCapitalize="characters"
+                    />
+                  </Field>
+                  <View style={styles.formRow}>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Age / ઉંમર">
+                        <AgeDropdownInput value={b3Age} onChange={setB3Age} />
+                      </Field>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Field label="Occupation / ધંધો">
+                        <OccupationInput value={b3Occupation} onChange={setB3Occupation} />
+                      </Field>
+                    </View>
+                  </View>
+                  <Field label="Religion / ધર્મ">
+                    <ReligionDropdownInput value={b3Religion} onChange={setB3Religion} />
+                  </Field>
+                  <Field label="Residential Address (if different)">
+                    <TextInput
+                      value={b3Address}
+                      onChangeText={setB3Address}
                       placeholder="Leave blank to use main address above"
                     />
                   </Field>

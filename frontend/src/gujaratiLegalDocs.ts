@@ -357,7 +357,7 @@ export function renderBuyerPartyBlock(ctx: DocContextData): string {
     const occVal = b.occupation?.trim() || '.....................';
     const relVal = b.religion?.trim() || 'હિન્દુ';
     const detailLine = `<br/>ઉં.વ.આ. <span class="val-bold">${ageVal}</span>, ધંધો : <span class="val-bold">${occVal}</span>, ધર્મ : <span class="val-bold">${relVal}</span>,`;
-    return `<div style="margin-bottom: ${hasMultiple ? '10px' : '4px'};">` +
+    return `<div style="margin-bottom: ${buyers.length > 2 ? '6px' : hasMultiple ? '10px' : '4px'};">` +
       `${numPrefix}<span class="val-bold">${b.name}</span>` +
       engName +
       panLine +
@@ -369,7 +369,7 @@ export function renderBuyerPartyBlock(ctx: DocContextData): string {
 
   return `
     <div class="party-block">
-      <table style="width: 100%; border: none;">
+      <table style="width: 100%; border: none; font-size: ${buyers.length > 2 ? '13pt' : '13.8pt'}; line-height: ${buyers.length > 2 ? '1.5' : '1.6'};">
         <tr>
           <td style="width: 135px; vertical-align: top; font-weight: 800; border: none; padding: 2px 0;">બીજીતરફવાળા :-<br/>વેચાણ લેનાર</td>
           <td style="vertical-align: top; border: none; padding: 2px 0;">
@@ -1696,7 +1696,7 @@ export function generateBanakhatHtml(ctx: DocContextData): string {
 
       <p style="font-weight: 800; font-size: 13.5px; margin: 12px 0 4px 0;">વેચાણ લેનાર :-</p>
       <div class="spec-grid">
-        <div class="spec-row"><div class="spec-key">નામ</div><div class="spec-colon">:</div><div class="spec-val"><span class="val-bold">${ctx.buyerName}</span></div></div>
+        <div class="spec-row"><div class="spec-key">નામ</div><div class="spec-colon">:</div><div class="spec-val"><span class="val-bold">${[ctx.buyerName, ...(ctx.jointBuyers || []).map(b => b.name)].filter(Boolean).length > 1 ? [ctx.buyerName, ...(ctx.jointBuyers || []).map(b => b.name)].filter(Boolean).map((n, i) => `${['(૧)', '(૨)', '(૩)', '(૪)', '(૫)'][i] || `(${i + 1})`} ${n}`).join('&nbsp;&nbsp;') : ctx.buyerName}</span></div></div>
         <div class="spec-row"><div class="spec-key">સરનામું</div><div class="spec-colon">:</div><div class="spec-val"><span class="val-bold">${ctx.buyerAddress || 'અમદાવાદ, ગુજરાત'}</span></div></div>
         <div class="spec-row"><div class="spec-key">ઈ-મેઈલ / ફોન</div><div class="spec-colon">:</div><div class="spec-val"><span class="val-bold">${ctx.buyerPhone || '—'}</span></div></div>
       </div>
