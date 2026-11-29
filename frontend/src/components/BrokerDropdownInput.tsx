@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Keyboard, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TextInput } from '../ui';
-import { useAppTheme } from '../themeContext';
-import { Broker } from '../partners';
+import { TextInput } from './ui';
+import { useAppTheme } from '../context/themeContext';
+import { Broker } from '../utils/partners';
 
 export function BrokerDropdownInput({
   brokers,

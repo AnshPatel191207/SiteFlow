@@ -1,6 +1,7 @@
-import { previewHtml } from '../pdf';
-import { useFocusEffect } from '@react-navigation/native';
-import { showAlert } from '../alerts';
+import { AccessGuard } from '../components/AccessGuard';
+import { previewHtml } from '../services/pdf';
+import { useFocusEffect } from 'expo-router';
+import { showAlert } from '../utils/alerts';
 import React, { useCallback, useState } from 'react';
 import {
   FlatList,
@@ -13,14 +14,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
-import { canManageMaterials, canDeleteMaterial } from '../permissions';
+import { theme, createThemedStyles } from '../constants/theme';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
+import { canManageMaterials, canDeleteMaterial } from '../utils/permissions';
 import { Material, StockTx, StockTxType } from '../types';
-import { fmtMoney } from '../format';
-import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
+import { fmtMoney } from '../utils/format';
+import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
 
 const c = theme.colors;
 
@@ -110,6 +111,14 @@ const materialCatalog: Record<string, string> = {
 };
 
 export default function MaterialsScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Materials" screenLabel="Material Stock">
+      <MaterialsScreenContent />
+    </AccessGuard>
+  );
+}
+
+function MaterialsScreenContent(): React.ReactElement {
   const { user } = useAuth();
   const canManage = canManageMaterials(user?.role);
   const canDelete = canDeleteMaterial(user?.role);

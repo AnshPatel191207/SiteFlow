@@ -1,3 +1,4 @@
+import { AccessGuard } from '../components/AccessGuard';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -11,18 +12,26 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { useAppTheme } from '../themeContext';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
+import { theme, createThemedStyles } from '../constants/theme';
+import { useAppTheme } from '../context/themeContext';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
 import { Site, SiteStatus } from '../types';
-import { Badge, Button, Card, Empty, Field, ScreenGradient, TextInput, showAlert } from '../ui';
-import { ScreenHeader } from '../components';
-import { canManageSites, canDeleteSite } from '../permissions';
+import { Badge, Button, Card, Empty, Field, ScreenGradient, TextInput, showAlert } from '../components/ui';
+import { ScreenHeader } from '../components/common';
+import { canManageSites, canDeleteSite } from '../utils/permissions';
 
 const STATUSES: SiteStatus[] = ['active', 'paused', 'completed'];
 
 export default function SitesScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Sites" screenLabel="Projects & Sites">
+      <SitesScreenContent />
+    </AccessGuard>
+  );
+}
+
+function SitesScreenContent(): React.ReactElement {
   const { isDark, colors: c } = useAppTheme();
   const { user } = useAuth();
   const { sites, activeSiteId, setActiveSite, refreshSites, removeSiteLocally, loading } = useSites();

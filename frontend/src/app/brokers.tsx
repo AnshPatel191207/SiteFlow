@@ -1,24 +1,33 @@
+import { AccessGuard } from '../components/AccessGuard';
 import React, { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { desktopDialog, desktopOverlay, useDesktopLayout } from '../layout';
+import { useFocusEffect } from 'expo-router';
+import { desktopDialog, desktopOverlay, useDesktopLayout } from '../utils/layout';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api } from '../api';
-import { ScreenHeader, SiteBar, NoActiveSite } from '../components';
-import { useAuth, useSites } from '../store';
-import { canManageBrokers, canDeleteBroker, canRecordBrokerPayout } from '../permissions';
-import { Badge, Button, Card, Empty, Field, ScreenGradient, TextInput } from '../ui';
-import { useAppTheme } from '../themeContext';
-import { fmtMoney } from '../format';
-import { mobileError } from '../phone';
-import { Broker, BrokerAction, brokerTotals, commissionFor } from '../partners';
+import { api } from '../services/api';
+import { ScreenHeader, SiteBar, NoActiveSite } from '../components/common';
+import { useAuth, useSites } from '../context/store';
+import { canManageBrokers, canDeleteBroker, canRecordBrokerPayout } from '../utils/permissions';
+import { Badge, Button, Card, Empty, Field, ScreenGradient, TextInput } from '../components/ui';
+import { useAppTheme } from '../context/themeContext';
+import { fmtMoney } from '../utils/format';
+import { mobileError } from '../utils/phone';
+import { Broker, BrokerAction, brokerTotals, commissionFor } from '../utils/partners';
 import { Booking } from '../types';
-import { showAlert } from '../alerts';
+import { showAlert } from '../utils/alerts';
 
 const row = { flexDirection:'row', alignItems:'center', flexWrap:'wrap', gap:8 } as const;
 
 export default function BrokersScreen() {
+  return (
+    <AccessGuard screen="Brokers" screenLabel="Brokers">
+      <BrokersScreenContent />
+    </AccessGuard>
+  );
+}
+
+function BrokersScreenContent() {
   const {activeSite,activeSiteId} = useSites();
   return <ScreenGradient><SafeAreaView style={{flex:1}}>
     <ScreenHeader title="Brokers" subtitle={activeSite?.name}/><SiteBar/>

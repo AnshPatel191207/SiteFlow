@@ -1,8 +1,8 @@
 import { OccupationInput } from './OccupationInput';
 import { File as ExpoFile } from 'expo-file-system';
-import { showAlert } from '../alerts';
-import { useDesktopLayout, desktopDialog, desktopOverlay } from '../layout';
-import { mobileError, panError } from '../phone';
+import { showAlert } from '../utils/alerts';
+import { useDesktopLayout, desktopDialog, desktopOverlay } from '../utils/layout';
+import { mobileError, panError } from '../utils/phone';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -20,16 +20,16 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import { theme, createThemedStyles } from '../theme';
-import { useAppTheme } from '../themeContext';
-import { useAuth } from '../store';
-import { canManageInventory, canDeleteInventory } from '../permissions';
-import { api } from '../api';
+import { theme, createThemedStyles } from '../constants/theme';
+import { useAppTheme } from '../context/themeContext';
+import { useAuth } from '../context/store';
+import { canManageInventory, canDeleteInventory } from '../utils/permissions';
+import { api } from '../services/api';
 import { FlatShopImportRow, FlatShopInventory } from '../types';
-import { fmtMoney } from '../format';
-import { Badge, Button, Card, Empty, Field, TextInput } from '../ui';
-import { parseFlatShopXlsx } from '../xlsx';
-import { previewUnitAgreementPdf, previewUnitDeedPdf } from '../pdf';
+import { fmtMoney } from '../utils/format';
+import { Badge, Button, Card, Empty, Field, TextInput } from './ui';
+import { parseFlatShopXlsx } from '../services/xlsx';
+import { previewUnitAgreementPdf, previewUnitDeedPdf } from '../services/pdf';
 import { InventoryFloorPlan } from './InventoryFloorPlan';
 
 const c = theme.colors;

@@ -7,8 +7,8 @@ import React, {
   useState,
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api, setToken, setUnauthorizedHandler } from './api';
-import { Site, User } from './types';
+import { api, setToken, setUnauthorizedHandler } from '../services/api';
+import { Site, User } from '../types';
 
 const TOKEN_KEY = 'siteflow.token';
 const SITE_KEY = 'siteflow.activeSiteId';

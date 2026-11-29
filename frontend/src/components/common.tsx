@@ -1,13 +1,13 @@
-import { useDesktopLayout } from './layout';
+import { useDesktopLayout } from '../utils/layout';
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from './theme';
-import { useSites } from './store';
+import { theme, createThemedStyles } from '../constants/theme';
+import { useSites } from '../context/store';
 import { Empty } from './ui';
-import { useAppTheme } from './themeContext';
-import { useDrawer } from './drawerContext';
+import { useAppTheme } from '../context/themeContext';
+import { useDrawer } from '../context/drawerContext';
 
 const c = theme.colors;
 

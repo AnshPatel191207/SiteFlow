@@ -1,4 +1,4 @@
-import type { Booking, Customer } from './types';
+import type { Booking, Customer } from '../types';
 
 export function isBookingContact(customer: Customer, booking: Pick<Booking, 'siteId' | 'customerId' | 'buyerName' | 'buyerPhone' | 'unitRef'>): boolean {
   if (booking.siteId !== customer.siteId) return false;

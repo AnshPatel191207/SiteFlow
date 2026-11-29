@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import type { MonthlyReport } from './partners';
+import type { MonthlyReport } from '../utils/partners';
 
 export interface FlatShopRow {
   srNo: string;

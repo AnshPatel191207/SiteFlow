@@ -18,7 +18,7 @@ import {
   lightColors,
   setActiveTheme,
   ThemeColors,
-} from './theme';
+} from '../constants/theme';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 

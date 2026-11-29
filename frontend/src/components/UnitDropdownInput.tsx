@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Keyboard, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TextInput } from '../ui';
-import { useAppTheme } from '../themeContext';
+import { TextInput } from './ui';
+import { useAppTheme } from '../context/themeContext';
 import { FlatShopInventory } from '../types';
-import { fmtMoney } from '../format';
+import { fmtMoney } from '../utils/format';
 
 export function UnitDropdownInput({
   units,

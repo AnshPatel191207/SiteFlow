@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useAppTheme } from '../themeContext';
+import { useAppTheme } from '../context/themeContext';
 import type { FlatShopInventory } from '../types';
 
 type Unit = FlatShopInventory;

@@ -11,8 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '../store';
-import { useAppTheme } from '../themeContext';
+import { useAuth } from '../context/store';
+import { useAppTheme } from '../context/themeContext';
 
 const ROLES = [
   { key: 'owner', label: 'Owner', email: 'owner@siteflow.app' },

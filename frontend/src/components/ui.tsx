@@ -12,8 +12,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { theme } from './theme';
-import { useAppTheme } from './themeContext';
+import { theme } from '../constants/theme';
+import { useAppTheme } from '../context/themeContext';
 
 export function showAlert(title: string, message?: string): void {
   if (Platform.OS === 'web') {

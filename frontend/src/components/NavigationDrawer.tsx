@@ -17,12 +17,25 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
-import { theme, createThemedStyles } from '../theme';
-import { useDrawer, NavScreenName } from '../drawerContext';
-import { navigate } from '../navigationRef';
-import { useAuth, useSites } from '../store';
-import { useAppTheme } from '../themeContext';
-import { canAccessScreen, formatRoleLabel } from '../permissions';
+import { theme, createThemedStyles } from '../constants/theme';
+import { useDrawer, NavScreenName } from '../context/drawerContext';
+import { router } from 'expo-router';
+
+const SCREEN_TO_ROUTE: Record<NavScreenName, string> = {
+  Home: '/',
+  Sites: '/sites',
+  Sales: '/sales',
+  Progress: '/progress',
+  Attendance: '/attendance',
+  Materials: '/materials',
+  Workers: '/workers',
+  Brokers: '/brokers',
+  Reports: '/reports',
+  Docs: '/docs',
+};
+import { useAuth, useSites } from '../context/store';
+import { useAppTheme } from '../context/themeContext';
+import { canAccessScreen, formatRoleLabel } from '../utils/permissions';
 
 const c = theme.colors;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -148,7 +161,7 @@ export default function NavigationDrawer({ permanent = false }: { permanent?: bo
     }
     setCurrentScreen(screenName);
     closeDrawer();
-    navigate(screenName);
+    router.push(SCREEN_TO_ROUTE[screenName] as any);
   };
 
   const handleLogout = async () => {

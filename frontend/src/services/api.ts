@@ -21,7 +21,7 @@ import {
   StockTx,
   User,
   Worker,
-} from './types';
+} from '../types';
 import { ApiError, dispatch } from './localdb';
 
 // When API_BASE_URL is set (real backend), fetch is used; otherwise the local
@@ -101,7 +101,7 @@ async function request<T>(path: string, opts: Options = {}): Promise<T> {
 }
 
 /* ==================== typed endpoints ==================== */
-import type { Broker, BrokerAction, MonthlyReport } from './partners';
+import type { Broker, BrokerAction, MonthlyReport } from '../utils/partners';
 export const api = {
   brokers: (siteId: string) => request<{ brokers: Broker[] }>(`/sites/${siteId}/brokers`),
   manageBroker: (siteId: string, body: BrokerAction) => request<{ brokers: Broker[] }>(`/sites/${siteId}/brokers`, {method:'POST',body}),

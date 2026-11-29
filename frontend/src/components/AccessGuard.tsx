@@ -2,13 +2,13 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '../store';
-import { NavScreenName } from '../drawerContext';
-import { canAccessScreen, formatRoleLabel } from '../permissions';
-import { navigate } from '../navigationRef';
-import { useAppTheme } from '../themeContext';
-import { Button, Card, ScreenGradient } from '../ui';
-import { ScreenHeader } from '../components';
+import { useAuth } from '../context/store';
+import { NavScreenName } from '../context/drawerContext';
+import { canAccessScreen, formatRoleLabel } from '../utils/permissions';
+import { router } from 'expo-router';
+import { useAppTheme } from '../context/themeContext';
+import { Button, Card, ScreenGradient } from './ui';
+import { ScreenHeader } from './common';
 
 interface Props {
   screen: NavScreenName;
@@ -51,7 +51,7 @@ export function AccessGuard({ screen, screenLabel, children }: Props): React.Rea
               <Button
                 title="Return to Dashboard"
                 icon="home-outline"
-                onPress={() => navigate('Home')}
+                onPress={() => router.replace('/')}
                 style={{ marginTop: 8 }}
               />
             </Card>

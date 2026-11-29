@@ -2,6 +2,7 @@
   "expo": {
     "name": "SiteFlow",
     "slug": "siteflow",
+    "scheme": "siteflow",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -36,6 +37,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
     "runtimeVersion": {
@@ -78,7 +80,8 @@
             "image": "./assets/splash.png"
           }
         }
-      ]
+      ],
+      "expo-router"
     ],
     "extra": {
       "eas": {

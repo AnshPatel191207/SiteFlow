@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Modal, Text, TouchableOpacity, View } from 'react-native';
-import { useAppTheme } from '../themeContext';
-import { Button } from '../ui';
-import { fmtDate } from '../format';
+import { useAppTheme } from '../context/themeContext';
+import { Button } from './ui';
+import { fmtDate } from '../utils/format';
 
 export function AttendanceCalendar({date, max, select, disabled}: {date:string; max:string; select:(day:string)=>void; disabled:boolean}) {
   const {colors:c}=useAppTheme();

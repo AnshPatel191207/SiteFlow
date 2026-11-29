@@ -1,5 +1,6 @@
-import { useFocusEffect } from '@react-navigation/native';
-import { showAlert } from '../alerts';
+import { AccessGuard } from '../components/AccessGuard';
+import { useFocusEffect } from 'expo-router';
+import { showAlert } from '../utils/alerts';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,15 +22,15 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as FileSystem from 'expo-file-system';
-import { theme, createThemedStyles } from '../theme';
-import { useAppTheme } from '../themeContext';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
-import { canManageProgress, canDeleteProgress } from '../permissions';
+import { theme, createThemedStyles } from '../constants/theme';
+import { useAppTheme } from '../context/themeContext';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
+import { canManageProgress, canDeleteProgress } from '../utils/permissions';
 import { ProgressEntry, ProgressLocation } from '../types';
-import { fmtDate, todayStr } from '../format';
-import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
+import { fmtDate, todayStr } from '../utils/format';
+import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
 
 const c = theme.colors;
 
@@ -57,6 +58,14 @@ async function uriToBase64(uri: string): Promise<string> {
 }
 
 export default function ProgressScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Progress" screenLabel="Daily Progress">
+      <ProgressScreenContent />
+    </AccessGuard>
+  );
+}
+
+function ProgressScreenContent(): React.ReactElement {
   const { activeSiteId } = useSites();
   return <SiteProgress key={activeSiteId} />;
 }

@@ -1,5 +1,5 @@
-import { Booking, FlatShopInventory, Payment, Site } from './types';
-import santoraInventoryData from './data/santoraInventory.json';
+import { Booking, FlatShopInventory, Payment, Site } from '../types';
+import santoraInventoryData from '../data/santoraInventory.json';
 
 // Gujarati Numerals Converter
 export function toGujaratiDigits(input: number | string): string {

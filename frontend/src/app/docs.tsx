@@ -1,7 +1,8 @@
+import { AccessGuard } from '../components/AccessGuard';
 import { File as ExpoFile, Paths } from 'expo-file-system';
-import { useFocusEffect } from '@react-navigation/native';
-import { showAlert } from '../alerts';
-import { useDesktopLayout, desktopDialog, desktopOverlay } from '../layout';
+import { useFocusEffect } from 'expo-router';
+import { showAlert } from '../utils/alerts';
+import { useDesktopLayout, desktopDialog, desktopOverlay } from '../utils/layout';
 import React, { useCallback, useState } from 'react';
 import {
   FlatList,
@@ -17,14 +18,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
-import { canManageDocs, canDeleteDocs } from '../permissions';
+import { theme, createThemedStyles } from '../constants/theme';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
+import { canManageDocs, canDeleteDocs } from '../utils/permissions';
 import { DocMeta } from '../types';
-import { fmtDate } from '../format';
-import { Button, Card, Empty, Field, ScreenGradient, Skeleton, TextInput } from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
+import { fmtDate } from '../utils/format';
+import { Button, Card, Empty, Field, ScreenGradient, Skeleton, TextInput } from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
 
 const extensions: Record<string,string> = {
   'application/pdf':'pdf', 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp',
@@ -67,6 +68,14 @@ async function blobToBase64(uri: string): Promise<string> {
 }
 
 export default function DocsScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Docs" screenLabel="Drawings & Files">
+      <DocsScreenContent />
+    </AccessGuard>
+  );
+}
+
+function DocsScreenContent(): React.ReactElement {
   const desktop = useDesktopLayout();
   const { user } = useAuth();
   const canManage = canManageDocs(user?.role);

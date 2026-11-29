@@ -1,16 +1,16 @@
-import { showAlert } from '../alerts';
-import { useFocusEffect } from '@react-navigation/native';
+import { showAlert } from '../utils/alerts';
+import { useFocusEffect, router } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { useAppTheme } from '../themeContext';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
+import { theme, createThemedStyles } from '../constants/theme';
+import { useAppTheme } from '../context/themeContext';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
 import { CompanyKPIs, Payment, SiteOverview } from '../types';
-import { fmtCompact, fmtDate, fmtMoney } from '../format';
+import { fmtCompact, fmtDate, fmtMoney } from '../utils/format';
 import {
   Badge,
   Card,
@@ -19,17 +19,30 @@ import {
   ScreenGradient,
   SectionTitle,
   Skeleton,
-} from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
-import { previewPaymentReceiptPdf } from '../pdf';
-import { canAccessScreen, canViewFinancials, canManageMaterials, formatRoleLabel } from '../permissions';
-import { NavScreenName } from '../drawerContext';
+} from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
+import { previewPaymentReceiptPdf } from '../services/pdf';
+import { canAccessScreen, canViewFinancials, canManageMaterials, formatRoleLabel } from '../utils/permissions';
+import { NavScreenName } from '../context/drawerContext';
 
 const c = theme.colors;
 
 interface Props {
-  navigate: (tab: string, section?: 'inventory' | 'bookings') => void;
+  navigate?: (tab: string, section?: 'inventory' | 'bookings') => void;
 }
+
+const ROUTE_MAP: Record<string, string> = {
+  Home: '/',
+  Sites: '/sites',
+  Sales: '/sales',
+  Progress: '/progress',
+  Attendance: '/attendance',
+  Materials: '/materials',
+  Workers: '/workers',
+  Brokers: '/brokers',
+  Reports: '/reports',
+  Docs: '/docs',
+};
 
 const KPI_META: {
   key: keyof CompanyKPIs;
@@ -87,7 +100,18 @@ const QUICK: {
     },
   ];
 
-export default function HomeScreen({ navigate }: Props): React.ReactElement {
+export default function HomeScreen({ navigate: propNavigate }: Props): React.ReactElement {
+  const navigate = (tab: string, section?: 'inventory' | 'bookings') => {
+    if (propNavigate) {
+      propNavigate(tab, section);
+      return;
+    }
+    if (tab === 'Sales') {
+      router.push({ pathname: '/sales', params: { section: section || 'inventory', request: String(Date.now()) } } as any);
+    } else {
+      router.push((ROUTE_MAP[tab] || '/') as any);
+    }
+  };
   const [gridWidth, setGridWidth] = useState(360);
   const { user, logout } = useAuth();
   const { activeSite, activeSiteId } = useSites();

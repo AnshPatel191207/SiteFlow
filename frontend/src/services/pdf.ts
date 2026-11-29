@@ -3,8 +3,8 @@ import { api } from './api';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Booking, Invoice, Site } from './types';
-import { amountInWords, fmtDate, fmtMoney, todayStr, toDDMMYYYY } from './format';
+import { Booking, Invoice, Site } from '../types';
+import { amountInWords, fmtDate, fmtMoney, todayStr, toDDMMYYYY } from '../utils/format';
 
 export const COMPANY = {
   name: 'SiteFlow Constructions Pvt. Ltd.',
@@ -128,9 +128,9 @@ export async function exportHtmlAsWord(html: string, fileName: string): Promise<
   }
 }
 
-import { receiptArtwork } from './receiptArtwork';
+import { receiptArtwork } from '../constants/receiptArtwork';
 import { showDocumentPreview } from './documentPreview';
-import { validateMobile } from './phone';
+import { validateMobile } from '../utils/phone';
 
 export interface ReceiptData {
   date?: string;
@@ -290,8 +290,8 @@ import {
   generateSaleDeedHtml,
   DocContextData,
   DocBuyerParty,
-} from './gujaratiLegalDocs';
-import { FlatShopInventory, Payment } from './types';
+} from '../utils/gujaratiLegalDocs';
+import { FlatShopInventory, Payment } from '../types';
 
 export async function printProofDocument(
   title: string,

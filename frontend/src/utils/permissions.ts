@@ -1,5 +1,5 @@
-import { Role } from './types';
-import { NavScreenName } from './drawerContext';
+import { Role } from '../types';
+import { NavScreenName } from '../context/drawerContext';
 
 export const ROLE_ALLOWED_SCREENS: Record<Role, NavScreenName[]> = {
   owner: ['Home', 'Sites', 'Sales', 'Brokers', 'Reports', 'Progress', 'Attendance', 'Materials', 'Workers', 'Docs'],

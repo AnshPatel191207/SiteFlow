@@ -3,9 +3,9 @@ import { BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View, useWin
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
-import { getPreview, showDocumentPreview, subscribePreview } from '../documentPreview';
-import { useAppTheme } from '../themeContext';
-import { Button } from '../ui';
+import { getPreview, showDocumentPreview, subscribePreview } from '../services/documentPreview';
+import { useAppTheme } from '../context/themeContext';
+import { Button } from './ui';
 
 export function DocumentPreview() {
   const doc = useSyncExternalStore(subscribePreview, getPreview, getPreview);

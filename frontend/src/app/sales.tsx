@@ -1,6 +1,6 @@
-import { isBookingContact } from '../bookingContact';
-import { useRoute, type RouteProp } from '@react-navigation/native';
-import type { RootTabParamList } from '../navigationRef';
+import { isBookingContact } from '../utils/bookingContact';
+import { useLocalSearchParams } from 'expo-router';
+import { AccessGuard } from '../components/AccessGuard';
 import { OccupationInput } from '../components/OccupationInput';
 import { AgeDropdownInput } from '../components/AgeDropdownInput';
 import { ReligionDropdownInput } from '../components/ReligionDropdownInput';
@@ -8,9 +8,9 @@ import { BankDropdownInput } from '../components/BankDropdownInput';
 import { BrokerDropdownInput } from '../components/BrokerDropdownInput';
 import { UnitDropdownInput } from '../components/UnitDropdownInput';
 import { File as ExpoFile } from 'expo-file-system';
-import { showAlert } from '../alerts';
-import { useDesktopLayout, desktopDialog, desktopOverlay } from '../layout';
-import { mobileError, panError } from '../phone';
+import { showAlert } from '../utils/alerts';
+import { useDesktopLayout, desktopDialog, desktopOverlay } from '../utils/layout';
+import { mobileError, panError } from '../utils/phone';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FlatList, Linking,
@@ -25,17 +25,17 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { api } from '../api';
-import { useSites } from '../store';
+import { theme, createThemedStyles } from '../constants/theme';
+import { api } from '../services/api';
+import { useSites } from '../context/store';
 import { Booking, Customer, FlatShopInventory, Payment, PaymentMode, ProofDoc, JointBuyer } from '../types';
-import { fmtMoney, todayDDMMYYYY, toDDMMYYYY } from '../format';
-import { Broker } from '../partners';
-import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
-import { receiptNumber, previewAgreementPdf, previewDeedPdf, previewReceiptPdf, previewPaymentReceiptPdf, printProofDocument } from '../pdf';
+import { fmtMoney, todayDDMMYYYY, toDDMMYYYY } from '../utils/format';
+import { Broker } from '../utils/partners';
+import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
+import { receiptNumber, previewAgreementPdf, previewDeedPdf, previewReceiptPdf, previewPaymentReceiptPdf, printProofDocument } from '../services/pdf';
 import * as FileSystem from 'expo-file-system/legacy';
-import { BookingRow, parseBookingsXlsx } from '../xlsx';
+import { BookingRow, parseBookingsXlsx } from '../services/xlsx';
 import InventoryView from '../components/InventoryView';
 
 const c = theme.colors;
@@ -71,11 +71,23 @@ function SalesSearch({ value, onChange, placeholder }: {
 }
 
 export default function SalesScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Sales" screenLabel="Sales & Inventory">
+      <SalesScreenContent />
+    </AccessGuard>
+  );
+}
+
+function SalesScreenContent(): React.ReactElement {
   const desktop = useDesktopLayout();
   const { activeSite, activeSiteId } = useSites();
   const [tab, setTab] = useState<'inventory' | 'bookings' | 'customers'>('inventory');
-  const route = useRoute<RouteProp<RootTabParamList, 'Sales'>>();
-  useEffect(() => { if (route.params?.section) setTab(route.params.section); }, [route.params]);
+  const params = useLocalSearchParams<{ section?: string; request?: string }>();
+  useEffect(() => {
+    if (params?.section === 'inventory' || params?.section === 'bookings' || params?.section === 'customers') {
+      setTab(params.section);
+    }
+  }, [params?.section, params?.request]);
   const [contactBooking, setContactBooking] = useState<Booking | null>(null);
   const [source, setSource] = useState(''), [sourceDetail, setSourceDetail] = useState(''), [interest, setInterest] = useState('');
   const [budget, setBudget] = useState(''), [inquiryStage, setInquiryStage] = useState('New');

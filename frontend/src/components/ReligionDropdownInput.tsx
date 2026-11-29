@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Keyboard, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TextInput } from '../ui';
-import { useAppTheme } from '../themeContext';
+import { TextInput } from './ui';
+import { useAppTheme } from '../context/themeContext';
 
 const religions = ['હિન્દુ', 'જૈન', 'મુસ્લિમ', 'ખ્રિસ્તી', 'શીખ', 'બૌદ્ધ', 'અન્ય'];
 

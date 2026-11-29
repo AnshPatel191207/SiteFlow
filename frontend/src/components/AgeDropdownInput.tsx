@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Keyboard, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TextInput } from '../ui';
-import { useAppTheme } from '../themeContext';
+import { TextInput } from './ui';
+import { useAppTheme } from '../context/themeContext';
 
 const ages = ['પુખ્ત', ...Array.from({ length: 100 }, (_, i) => String(i + 1))];
 

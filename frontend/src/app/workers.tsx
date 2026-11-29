@@ -1,21 +1,30 @@
-import { useFocusEffect } from '@react-navigation/native';
-import { showAlert } from '../alerts';
+import { AccessGuard } from '../components/AccessGuard';
+import { useFocusEffect } from 'expo-router';
+import { showAlert } from '../utils/alerts';
 import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
-import { canManageWorkers, canDeleteWorker } from '../permissions';
+import { theme, createThemedStyles } from '../constants/theme';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
+import { canManageWorkers, canDeleteWorker } from '../utils/permissions';
 import { Worker } from '../types';
-import { fmtMoney } from '../format';
-import { Badge, Button, Card, Empty, Field, ScreenGradient, Skeleton, TextInput } from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
+import { fmtMoney } from '../utils/format';
+import { Badge, Button, Card, Empty, Field, ScreenGradient, Skeleton, TextInput } from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
 
 const c = theme.colors;
 
 export default function WorkersScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Workers" screenLabel="Workers & Trades">
+      <WorkersScreenContent />
+    </AccessGuard>
+  );
+}
+
+function WorkersScreenContent(): React.ReactElement {
   const {activeSiteId} = useSites();
   return <SiteWorkers key={activeSiteId}/>;
 }

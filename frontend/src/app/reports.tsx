@@ -1,18 +1,19 @@
+import { AccessGuard } from '../components/AccessGuard';
 import React, { useCallback, useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../api';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
-import { useSites } from '../store';
-import { Button, Card, ScreenGradient } from '../ui';
-import { useAppTheme } from '../themeContext';
-import type { MonthlyReport } from '../partners';
-import { previewHtml } from '../pdf';
-import { exportReportToExcel, exportSectionToExcel } from '../xlsx';
-import { showAlert } from '../alerts';
-import { toDDMMYYYY, toYYYYMMDD, todayDDMMYYYY } from '../format';
+import { api } from '../services/api';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
+import { useSites } from '../context/store';
+import { Button, Card, ScreenGradient } from '../components/ui';
+import { useAppTheme } from '../context/themeContext';
+import type { MonthlyReport } from '../utils/partners';
+import { previewHtml } from '../services/pdf';
+import { exportReportToExcel, exportSectionToExcel } from '../services/xlsx';
+import { showAlert } from '../utils/alerts';
+import { toDDMMYYYY, toYYYYMMDD, todayDDMMYYYY } from '../utils/format';
 
 function firstDayOfMonthDDMMYYYY(d = new Date()): string {
   return `01-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
@@ -45,6 +46,14 @@ function exportSectionPdf(siteName: string, s: MonthlyReport['sections'][number]
 }
 
 export default function ReportsScreen() {
+  return (
+    <AccessGuard screen="Reports" screenLabel="Monthly Reports">
+      <ReportsScreenContent />
+    </AccessGuard>
+  );
+}
+
+function ReportsScreenContent() {
   const { activeSiteId, activeSite } = useSites();
   return (
     <ScreenGradient>

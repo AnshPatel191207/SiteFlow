@@ -1,20 +1,21 @@
+import { AccessGuard } from '../components/AccessGuard';
 import { AttendanceCalendar } from '../components/AttendanceCalendar';
-import { useFocusEffect } from '@react-navigation/native';
-import { showAlert } from '../alerts';
+import { useFocusEffect } from 'expo-router';
+import { showAlert } from '../utils/alerts';
 import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, createThemedStyles } from '../theme';
-import { api } from '../api';
-import { useAuth, useSites } from '../store';
-import { canMarkAttendance } from '../permissions';
+import { theme, createThemedStyles } from '../constants/theme';
+import { api } from '../services/api';
+import { useAuth, useSites } from '../context/store';
+import { canMarkAttendance } from '../utils/permissions';
 import { AttendanceRow, AttendanceStatus } from '../types';
-import { fmtMoney } from '../format';
-import { Button, Card, Empty, ScreenGradient, Skeleton } from '../ui';
-import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
+import { fmtMoney } from '../utils/format';
+import { Button, Card, Empty, ScreenGradient, Skeleton } from '../components/ui';
+import { NoActiveSite, ScreenHeader, SiteBar } from '../components/common';
 
 const c = theme.colors;
 
@@ -35,6 +36,14 @@ function localToday() {
 }
 
 export default function AttendanceScreen(): React.ReactElement {
+  return (
+    <AccessGuard screen="Attendance" screenLabel="Labor Attendance">
+      <AttendanceScreenContent />
+    </AccessGuard>
+  );
+}
+
+function AttendanceScreenContent(): React.ReactElement {
   const { activeSite, activeSiteId } = useSites();
   const [date, setDate] = useState(localToday);
   return <DailySheet key={activeSiteId + date} {...{date,setDate}} />;
