@@ -110,6 +110,7 @@ export interface Booking {
   unitRef: string;
   amount: number;
   tokenAmount: number;
+  paymentPlan?: string;
   status: BookingStatus;
   panProof?: string;
   aadhaarProof?: string;
@@ -168,6 +169,7 @@ export interface Customer {
   inquiryStage?: string;
   brokerId?: string;
   brokerName?: string;
+  brokerAssignedAt?: string;
   id: string;
   siteId: string;
   name: string;

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { api } from './api';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -88,6 +89,42 @@ async function shareNativePdf(html: string, fileName?: string, options?: { width
     await Sharing.shareAsync(shareUri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
   } else {
     await Print.printAsync({ uri: shareUri });
+  }
+}
+
+export async function exportHtmlAsWord(html: string, fileName: string): Promise<void> {
+  const cleanName = (fileName || `document_${Date.now()}`).replace(/[^a-zA-Z0-9.\-_]/g, '_');
+  const fullName = cleanName.toLowerCase().endsWith('.doc') ? cleanName : `${cleanName}.doc`;
+  const wordHtml = html.replace(
+    /<html[^>]*>/i,
+    '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+  );
+
+  if (Platform.OS === 'web') {
+    const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fullName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+
+  if (!FileSystem.cacheDirectory) {
+    throw new Error('File cache directory is unavailable.');
+  }
+  const targetUri = `${FileSystem.cacheDirectory}${fullName}`;
+  await FileSystem.writeAsStringAsync(targetUri, '\ufeff' + wordHtml, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(targetUri, {
+      mimeType: 'application/msword',
+      UTI: 'com.microsoft.word.doc',
+    });
   }
 }
 
@@ -314,6 +351,7 @@ export async function previewAgreementPdf(
     agreementNo?: string;
     agreementDate?: string;
   },
+  format: 'pdf' | 'word' = 'pdf',
 ): Promise<void> {
   validateMobile(booking.buyerPhone);
   const payments = customPayments ?? (booking.id.startsWith('temp-') ? [] : (await api.getPayments(booking.id)).payments);
@@ -321,7 +359,11 @@ export async function previewAgreementPdf(
   const html = generateBanakhatHtml(ctx);
   const safeBuyer = (ctx.buyerName || 'buyer').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
   const safeUnit = (ctx.unitNo || 'unit').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
-  await previewHtml(html, `Banakhat_${safeUnit}_${safeBuyer}`, { width: 612, height: 1008 });
+  if (format === 'word') {
+    await exportHtmlAsWord(html, `Banakhat_${safeUnit}_${safeBuyer}`);
+  } else {
+    await previewHtml(html, `Banakhat_${safeUnit}_${safeBuyer}`, { width: 612, height: 1008 });
+  }
 }
 
 export async function previewDeedPdf(
@@ -341,6 +383,7 @@ export async function previewDeedPdf(
     agreementNo?: string;
     agreementDate?: string;
   },
+  format: 'pdf' | 'word' = 'pdf',
 ): Promise<void> {
   validateMobile(booking.buyerPhone);
   const payments = customPayments ?? (booking.id.startsWith('temp-') ? [] : (await api.getPayments(booking.id)).payments);
@@ -348,7 +391,11 @@ export async function previewDeedPdf(
   const html = generateSaleDeedHtml(ctx);
   const safeBuyer = (ctx.buyerName || 'buyer').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
   const safeUnit = (ctx.unitNo || 'unit').replace(/[^a-zA-Z0-9_\u0A80-\u0AFF-]/g, '_');
-  await previewHtml(html, `Sale_Deed_${safeUnit}_${safeBuyer}`, { width: 612, height: 1008 });
+  if (format === 'word') {
+    await exportHtmlAsWord(html, `Sale_Deed_${safeUnit}_${safeBuyer}`);
+  } else {
+    await previewHtml(html, `Sale_Deed_${safeUnit}_${safeBuyer}`, { width: 612, height: 1008 });
+  }
 }
 
 async function resolveUnitBooking(fallback: Booking, buyerName?: string, buyerPhone?: string) {

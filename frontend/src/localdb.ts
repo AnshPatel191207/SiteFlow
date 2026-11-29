@@ -758,6 +758,7 @@ export async function dispatch(input: {
       unitRef,
       amount: Number(body.amount) || 0,
       tokenAmount: Number(body.tokenAmount) || 0,
+      paymentPlan: body.paymentPlan ? String(body.paymentPlan) : 'general',
       status: (body.status as BookingStatus) || 'booked',
       jointBuyers: Array.isArray(body.jointBuyers) ? (body.jointBuyers as Booking['jointBuyers']) : undefined,
       createdBy: user.id,
@@ -877,6 +878,31 @@ export async function dispatch(input: {
     const bookingId = bookingPaymentMatch[1];
     const booking = database.bookings.find((b) => b.id === bookingId);
     if (!booking) throw new ApiError(404, 'Booking not found');
+    const amt = Number(body.amount) || 0;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      throw new ApiError(400, 'Payment amount must be greater than 0');
+    }
+    const matchedUnit = booking.unitRef
+      ? database.flatShopInventory.find(
+          (u) => u.siteId === booking.siteId && u.unitNo.toLowerCase() === booking.unitRef.trim().toLowerCase(),
+        )
+      : undefined;
+    const totalSaleDeedValue =
+      matchedUnit?.saleDeedAmount && matchedUnit.saleDeedAmount > 0
+        ? matchedUnit.saleDeedAmount
+        : booking.amount || 0;
+    if (totalSaleDeedValue > 0) {
+      const alreadyCollected = database.payments
+        .filter((p) => p.bookingId === bookingId && !p.reversed)
+        .reduce((s, p) => s + (p.amount || 0), 0);
+      if (alreadyCollected + amt > totalSaleDeedValue) {
+        const remaining = Math.max(0, totalSaleDeedValue - alreadyCollected);
+        throw new ApiError(
+          400,
+          `Payment exceeds total sale deed value (₹${totalSaleDeedValue.toLocaleString('en-IN')}). Remaining balance is ₹${remaining.toLocaleString('en-IN')}.`,
+        );
+      }
+    }
     const newPayment: Payment = {
       receiptSerial: body.receiptSerial != null ? Number(body.receiptSerial) : nextSerial(database),
       id: `payment-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -948,11 +974,103 @@ export async function dispatch(input: {
     return { invoice: newInvoice };
   }
 
+function syncLocalCustomerBroker(database: DB, siteId: string, customer: Customer, booking?: Omit<Booking, 'collected'>) {
+  const siteBrokers = (database.brokers || []).filter((b) => b.siteId === siteId);
+  if (!siteBrokers.length) return;
+  const brokerId = (customer.brokerId || '').trim();
+  const brokerName = (customer.brokerName || '').trim().toLowerCase();
+  const targetBroker = siteBrokers.find(
+    (b) => b.id === brokerId || (brokerName && b.name.trim().toLowerCase() === brokerName),
+  );
+
+  for (const b of siteBrokers) {
+    if (targetBroker && b.id === targetBroker.id) continue;
+    b.leads = (b.leads || []).filter((l) => !(l.id === customer.id && !l.deal));
+  }
+
+  if (!targetBroker) return;
+  const hasActiveBooking = booking && booking.status !== 'cancelled';
+  const stage: Broker['leads'][number]['stage'] = hasActiveBooking
+    ? 'Won'
+    : customer.inquiryStage === 'Lost'
+      ? 'Lost'
+      : customer.inquiryStage === 'Site visit'
+        ? 'Visited'
+        : customer.inquiryStage === 'Converted'
+          ? 'Won'
+          : 'New';
+
+  const rate = targetBroker.rate || 1;
+  const deal = hasActiveBooking
+    ? {
+        bookingId: booking.id,
+        unit: booking.unitRef || customer.unitRef || '',
+        date: todayStr(),
+        amount: booking.amount || 0,
+        rate,
+        commission: commissionFor(booking.amount || 0, rate),
+      }
+    : undefined;
+
+  const existingIdx = (targetBroker.leads || []).findIndex(
+    (l) => l.id === customer.id || (deal && l.deal?.bookingId === deal.bookingId),
+  );
+  if (existingIdx >= 0) {
+    const prev = targetBroker.leads[existingIdx];
+    targetBroker.leads[existingIdx] = {
+      ...prev,
+      name: customer.name || prev.name,
+      phone: customer.phone || prev.phone || '',
+      interest: customer.interest || customer.unitRef || prev.interest || '',
+      stage: prev.deal && !deal ? prev.stage : stage,
+      ...(deal ? { deal } : {}),
+    };
+  } else {
+    targetBroker.leads = targetBroker.leads || [];
+    targetBroker.leads.push({
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone || '',
+      interest: customer.interest || customer.unitRef || '',
+      date: todayStr(),
+      stage,
+      ...(deal ? { deal } : {}),
+    });
+  }
+}
+
+function expireLocalLeadBrokers(database: DB, siteId?: string): boolean {
+  const oneMonthAgo = new Date();
+  oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+  let changed = false;
+  for (const c of database.customers || []) {
+    if (siteId && c.siteId !== siteId) continue;
+    if (!c.brokerId && !c.brokerName) continue;
+    if (c.inquiryStage === 'Converted') continue;
+    const hasBooking = database.bookings.some(
+      (b) => b.siteId === c.siteId && b.status !== 'cancelled' && isBookingContact(c, b),
+    );
+    if (hasBooking) continue;
+    const refStr = c.brokerAssignedAt || c.createdAt;
+    const refDate = refStr ? new Date(refStr) : null;
+    if (!refDate || Number.isNaN(refDate.getTime()) || refDate > oneMonthAgo) continue;
+    c.brokerId = '';
+    c.brokerName = '';
+    c.brokerAssignedAt = '';
+    syncLocalCustomerBroker(database, c.siteId, c);
+    changed = true;
+  }
+  return changed;
+}
+
   // customers (CRUD)
   const siteCustomersMatch = input.path.match(/^\/sites\/([^/]+)\/customers$/);
   if (siteCustomersMatch && input.method === 'GET') {
     userFromToken(database, input.token);
     const siteId = siteCustomersMatch[1];
+    if (expireLocalLeadBrokers(database, siteId)) {
+      await saveDb();
+    }
     const customers = (database.customers || [])
       .filter((c) => c.siteId === siteId)
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -963,6 +1081,8 @@ export async function dispatch(input: {
     userFromToken(database, input.token);
     const siteId = siteCustomersMatch[1];
     if (!body.name) throw new ApiError(400, 'Customer name is required');
+    const brokerId = body.brokerId ? String(body.brokerId) : '';
+    const brokerName = body.brokerName ? String(body.brokerName) : '';
     const newCustomer: Customer = {
       inquirySource: String(body.inquirySource || ''), sourceDetail: String(body.sourceDetail || ''),
       interest: String(body.interest || ''), inquiryStage: String(body.inquiryStage || ''), budget: Number(body.budget) || 0,
@@ -977,10 +1097,14 @@ export async function dispatch(input: {
       address: body.address ? String(body.address).trim() : undefined,
       unitRef: body.unitRef ? String(body.unitRef).trim() : undefined,
       notes: body.notes ? String(body.notes).trim() : undefined,
+      brokerId: brokerId || undefined,
+      brokerName: brokerName || undefined,
+      brokerAssignedAt: (brokerId || brokerName) ? new Date().toISOString() : undefined,
       createdAt: new Date().toISOString(),
     };
     database.customers = database.customers || [];
     database.customers.push(newCustomer);
+    syncLocalCustomerBroker(database, siteId, newCustomer);
     await saveDb();
     return { customer: newCustomer };
   }
@@ -1018,8 +1142,17 @@ export async function dispatch(input: {
     if (body.address !== undefined) customer.address = String(body.address).trim() || undefined;
     if (body.unitRef !== undefined) customer.unitRef = String(body.unitRef).trim() || undefined;
     if (body.notes !== undefined) customer.notes = String(body.notes).trim() || undefined;
-    if (body.brokerId !== undefined) customer.brokerId = body.brokerId ? String(body.brokerId) : undefined;
-    if (body.brokerName !== undefined) customer.brokerName = body.brokerName ? String(body.brokerName) : undefined;
+    if (body.brokerId !== undefined || body.brokerName !== undefined) {
+      const nextId = body.brokerId !== undefined ? String(body.brokerId || '').trim() : (customer.brokerId || '');
+      const nextName = body.brokerName !== undefined ? String(body.brokerName || '').trim() : (customer.brokerName || '');
+      if (!nextId && !nextName) {
+        customer.brokerAssignedAt = undefined;
+      } else if (nextId !== (customer.brokerId || '') || nextName !== (customer.brokerName || '')) {
+        customer.brokerAssignedAt = new Date().toISOString();
+      }
+      customer.brokerId = nextId || undefined;
+      customer.brokerName = nextName || undefined;
+    }
     if ((body as any).jointBuyers !== undefined) customer.jointBuyers = (body as any).jointBuyers;
     if ((body as any).panProof !== undefined) customer.panProof = (body as any).panProof;
     if ((body as any).aadhaarProof !== undefined) customer.aadhaarProof = (body as any).aadhaarProof;
@@ -1031,6 +1164,10 @@ export async function dispatch(input: {
     }
     if (body.budget !== undefined) customer.budget = Number(body.budget) || 0;
     customer.updatedAt = new Date().toISOString();
+    const linkedBooking = contactBooking || (customer.unitRef
+      ? database.bookings.find((b) => b.siteId === customer!.siteId && b.unitRef === customer!.unitRef && b.status !== 'cancelled')
+      : undefined);
+    syncLocalCustomerBroker(database, customer.siteId, customer, linkedBooking);
     await saveDb();
     return { customer, booking: contactBooking ? bookingWithCollected(database, contactBooking) : undefined };
   }
@@ -1038,7 +1175,13 @@ export async function dispatch(input: {
   if (customerIdMatch && input.method === 'DELETE') {
     userFromToken(database, input.token);
     const customerId = customerIdMatch[1];
+    const existing = (database.customers || []).find((c) => c.id === customerId);
     database.customers = (database.customers || []).filter((c) => c.id !== customerId);
+    if (existing) {
+      existing.brokerId = '';
+      existing.brokerName = '';
+      syncLocalCustomerBroker(database, existing.siteId, existing);
+    }
     await saveDb();
     return { ok: true };
   }
@@ -1059,7 +1202,10 @@ export async function dispatch(input: {
       return projectReport(database, site, month, fromDate, toDate);
     }
     const brokers = database.brokers.filter(b => b.siteId === site.id);
-    if (input.method === 'GET') return { brokers };
+    if (input.method === 'GET') {
+      if (expireLocalLeadBrokers(database, site.id)) await saveDb();
+      return { brokers: database.brokers.filter(b => b.siteId === site.id) };
+    }
     if (partnerRoute[2] !== 'brokers' || input.method !== 'POST') throw new ApiError(405, 'Unsupported action');
     const action = body as BrokerAction;
     const broker = brokers.find(b => b.id === action.brokerId);

@@ -1,4 +1,8 @@
 import * as XLSX from 'xlsx';
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import type { MonthlyReport } from './partners';
 
 export interface FlatShopRow {
   srNo: string;
@@ -193,4 +197,104 @@ export async function parseBookingsXlsx(ab: ArrayBuffer): Promise<{ rows: Bookin
   } catch (err: any) {
     return { rows: [], errors: [err.message || 'Failed to parse Bookings Excel file'] };
   }
+}
+
+function safeSheetName(title: string, used: Set<string>): string {
+  const cleaned = title.replace(/[\\/?*[\]:]/g, ' ').trim() || 'Sheet';
+  let base = cleaned.slice(0, 31);
+  let candidate = base;
+  let counter = 2;
+  while (used.has(candidate.toLowerCase())) {
+    const suffix = ` ${counter}`;
+    candidate = base.slice(0, 31 - suffix.length) + suffix;
+    counter += 1;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+async function saveWorkbook(wb: XLSX.WorkBook, fileName: string): Promise<void> {
+  const cleanName = (fileName || `Report_${Date.now()}`).replace(/[^a-zA-Z0-9.\-_]/g, '_');
+  const fullName = cleanName.toLowerCase().endsWith('.xlsx') ? cleanName : `${cleanName}.xlsx`;
+
+  if (Platform.OS === 'web') {
+    const ab = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([ab], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fullName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
+
+  if (!FileSystem.cacheDirectory) {
+    throw new Error('File cache directory is unavailable.');
+  }
+  const b64 = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+  const targetUri = `${FileSystem.cacheDirectory}${fullName}`;
+  await FileSystem.writeAsStringAsync(targetUri, b64, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(targetUri, {
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      UTI: 'com.microsoft.excel.xlsx',
+    });
+  }
+}
+
+export async function exportReportToExcel(
+  report: MonthlyReport,
+  fromDateStr: string,
+  toDateStr: string,
+): Promise<void> {
+  const wb = XLSX.utils.book_new();
+  const used = new Set<string>();
+
+  const summaryRows: (string | number)[][] = [
+    ['Project', report.site],
+    ['Period', `${fromDateStr} to ${toDateStr}`],
+    [],
+    ['Metric', 'Value'],
+    ...report.metrics.map(([k, v]) => [k, v]),
+  ];
+  const summaryWs = XLSX.utils.aoa_to_sheet(summaryRows);
+  XLSX.utils.book_append_sheet(wb, summaryWs, safeSheetName('Summary', used));
+
+  for (const s of report.sections) {
+    const sheetData: (string | number)[][] = [
+      s.columns,
+      ...(s.rows.length ? s.rows : [['No records in this date range.']]),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+    XLSX.utils.book_append_sheet(wb, ws, safeSheetName(s.title, used));
+  }
+
+  await saveWorkbook(wb, `Report_${report.site}_${fromDateStr}_to_${toDateStr}`);
+}
+
+export async function exportSectionToExcel(
+  siteName: string,
+  section: MonthlyReport['sections'][number],
+  fromDateStr: string,
+  toDateStr: string,
+): Promise<void> {
+  const wb = XLSX.utils.book_new();
+  const used = new Set<string>();
+  const sheetData: (string | number)[][] = [
+    [`${siteName} - ${section.title}`],
+    [`Period: ${fromDateStr} to ${toDateStr}`],
+    [],
+    section.columns,
+    ...(section.rows.length ? section.rows : [['No records in this date range.']]),
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName(section.title, used));
+  await saveWorkbook(wb, `Report_${siteName}_${section.title}_${fromDateStr}_to_${toDateStr}`);
 }

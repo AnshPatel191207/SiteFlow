@@ -136,7 +136,7 @@ r.get('/sites', requireAuth, async (_req: Request, res: Response): Promise<void>
   }
 });
 
-r.post('/sites', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.post('/sites', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, location, status, totalUnits } = req.body;
     if (!name) {
@@ -164,7 +164,7 @@ r.post('/sites', requireAuth, requireRole('owner', 'office'), async (req: Reques
   }
 });
 
-r.patch('/sites/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.patch('/sites/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const site = await Site.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!site) {
@@ -250,7 +250,7 @@ r.get('/sites/:siteId/inventory', requireAuth, async (req: Request, res: Respons
   }
 });
 
-r.post('/sites/:siteId/inventory', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/inventory', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const item = await FlatShopInventory.create({
       ...req.body,
@@ -262,7 +262,7 @@ r.post('/sites/:siteId/inventory', requireAuth, requireRole('owner', 'office'), 
   }
 });
 
-r.patch('/inventory/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.patch('/inventory/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const item = await FlatShopInventory.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!item) {
@@ -288,7 +288,7 @@ r.delete('/inventory/:id', requireAuth, requireRole('owner'), async (req: Reques
   }
 });
 
-r.post('/sites/:siteId/import/inventory', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.post('/sites/:siteId/import/inventory', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
     const { rows } = req.body;
@@ -418,7 +418,7 @@ r.patch('/materials/:id', requireAuth, requireRole('owner', 'office', 'superviso
   }
 });
 
-r.delete('/materials/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.delete('/materials/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     const material = await Material.findById(req.params.id);
     if (material) {
@@ -510,7 +510,7 @@ r.patch('/workers/:id', requireAuth, requireRole('owner', 'office', 'supervisor'
   }
 });
 
-r.delete('/workers/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.delete('/workers/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     await Worker.findByIdAndDelete(req.params.id);
     res.json({ ok: true });
@@ -586,6 +586,7 @@ const toBookingDto = (b: any, collected = 0) => ({
   unitRef: b.unitRef,
   amount: b.amount,
   tokenAmount: b.tokenAmount,
+  paymentPlan: b.paymentPlan || 'general',
   status: b.status,
   panProof: b.panProof || '',
   aadhaarProof: b.aadhaarProof || '',
@@ -633,11 +634,22 @@ r.get('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office', 'ac
 r.post('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
-    const booking = await Booking.create({
+    const payload = {
       ...req.body,
       siteId,
       createdBy: new Types.ObjectId(req.user!.id),
-    });
+    };
+    let booking;
+    try {
+      booking = await Booking.create(payload);
+    } catch (createErr: any) {
+      if (createErr?.code === 11000 && String(createErr?.message || '').includes('bookingId_1')) {
+        await Booking.collection.dropIndex('bookingId_1').catch(() => {});
+        booking = await Booking.create(payload);
+      } else {
+        throw createErr;
+      }
+    }
     // Mark inventory as booked
     if (booking.unitRef) {
       await FlatShopInventory.findOneAndUpdate(
@@ -736,8 +748,24 @@ const handleBookingContactUpdate = async (req: Request, res: Response): Promise<
     if (address !== undefined) customer.address = String(address).trim();
     if (unitRef !== undefined) customer.unitRef = String(unitRef).trim();
     if (notes !== undefined) customer.notes = String(notes).trim();
-    if (brokerId !== undefined) customer.brokerId = brokerId;
-    if (brokerName !== undefined) customer.brokerName = brokerName;
+    if (brokerId !== undefined) {
+      const nextId = String(brokerId || '');
+      if (nextId && nextId !== customer.brokerId) {
+        customer.brokerAssignedAt = new Date().toISOString();
+      } else if (!nextId && !brokerName) {
+        customer.brokerAssignedAt = '';
+      }
+      customer.brokerId = nextId;
+    }
+    if (brokerName !== undefined) {
+      const nextName = String(brokerName || '');
+      if (nextName && nextName !== customer.brokerName && !customer.brokerAssignedAt) {
+        customer.brokerAssignedAt = new Date().toISOString();
+      } else if (!nextName && !customer.brokerId) {
+        customer.brokerAssignedAt = '';
+      }
+      customer.brokerName = nextName;
+    }
     if (jointBuyers !== undefined) customer.jointBuyers = jointBuyers;
     if (panProof !== undefined) customer.panProof = panProof;
     if (aadhaarProof !== undefined) customer.aadhaarProof = aadhaarProof;
@@ -746,6 +774,7 @@ const handleBookingContactUpdate = async (req: Request, res: Response): Promise<
     if (agreementDate !== undefined) (customer as any).agreementDate = String(agreementDate).trim();
     customer.status = 'booked';
     await customer.save();
+    await syncCustomerBrokerToPipeline(booking.siteId.toString(), customer, booking);
 
     const payments = await Payment.find({ bookingId: booking._id });
     const collected = payments.reduce((sum, p) => sum + (p.reversed ? 0 : p.amount), 0);
@@ -824,6 +853,29 @@ r.post('/bookings/:bookingId/payments', requireAuth, requireRole('owner', 'offic
     if (!booking) {
       res.status(404).json({ error: 'Booking not found' });
       return;
+    }
+    const amt = Number(req.body.amount) || 0;
+    if (!Number.isFinite(amt) || amt <= 0) {
+      res.status(400).json({ error: 'Payment amount must be greater than 0' });
+      return;
+    }
+    const matchedUnit = booking.unitRef
+      ? await FlatShopInventory.findOne({ siteId: booking.siteId, unitNo: booking.unitRef })
+      : null;
+    const totalSaleDeedValue =
+      matchedUnit?.saleDeedAmount && matchedUnit.saleDeedAmount > 0
+        ? matchedUnit.saleDeedAmount
+        : booking.amount || 0;
+    if (totalSaleDeedValue > 0) {
+      const existingPayments = await Payment.find({ bookingId: booking._id, reversed: { $ne: true } });
+      const alreadyCollected = existingPayments.reduce((s, p) => s + (p.amount || 0), 0);
+      if (alreadyCollected + amt > totalSaleDeedValue) {
+        const remaining = Math.max(0, totalSaleDeedValue - alreadyCollected);
+        res.status(400).json({
+          error: `Payment exceeds total sale deed value (₹${totalSaleDeedValue.toLocaleString('en-IN')}). Remaining balance is ₹${remaining.toLocaleString('en-IN')}.`,
+        });
+        return;
+      }
     }
     let receiptSerial = req.body.receiptSerial;
     if (typeof receiptSerial !== 'number') {
@@ -999,6 +1051,7 @@ const toCustomerDto = (c: any) => ({
   budget: c.budget || 0,
   brokerId: c.brokerId || '',
   brokerName: c.brokerName || '',
+  brokerAssignedAt: c.brokerAssignedAt || '',
   panProof: c.panProof || '',
   aadhaarProof: c.aadhaarProof || '',
   proofs: c.proofs || [],
@@ -1010,8 +1063,105 @@ const toCustomerDto = (c: any) => ({
   updatedAt: c.updatedAt?.toISOString?.() || new Date().toISOString(),
 });
 
+async function syncCustomerBrokerToPipeline(siteId: string, customer: any, booking?: any): Promise<void> {
+  const brokers = await Broker.find({ siteId });
+  if (!brokers.length) return;
+  const custId = customer._id.toString();
+  const brokerId = (customer.brokerId || '').trim();
+  const brokerName = (customer.brokerName || '').trim().toLowerCase();
+  const targetBroker = brokers.find(
+    (b) => b._id.toString() === brokerId || (brokerName && b.name.trim().toLowerCase() === brokerName),
+  );
+
+  for (const b of brokers) {
+    if (targetBroker && b._id.toString() === targetBroker._id.toString()) continue;
+    const prevLeads = b.leads || [];
+    const filtered = prevLeads.filter((l: any) => !(l.id === custId && !l.deal));
+    if (filtered.length !== prevLeads.length) {
+      b.leads = filtered;
+      b.markModified('leads');
+      await b.save();
+    }
+  }
+
+  if (!targetBroker) return;
+  const hasActiveBooking = booking && booking.status !== 'cancelled';
+  const stage = hasActiveBooking
+    ? 'Won'
+    : customer.inquiryStage === 'Lost'
+      ? 'Lost'
+      : customer.inquiryStage === 'Site visit'
+        ? 'Visited'
+        : customer.inquiryStage === 'Converted'
+          ? 'Won'
+          : 'New';
+
+  const rate = (targetBroker as any).commissionPct ?? (targetBroker as any).rate ?? 1;
+  const deal = hasActiveBooking
+    ? {
+        bookingId: booking._id.toString(),
+        unit: booking.unitRef || customer.unitRef || '',
+        date: todayStr(),
+        amount: booking.amount || 0,
+        rate,
+        commission: round2(((booking.amount || 0) * rate) / 100),
+      }
+    : undefined;
+
+  const leads = [...(targetBroker.leads || [])];
+  const idx = leads.findIndex(
+    (l: any) => l.id === custId || (deal && l.deal?.bookingId === deal.bookingId),
+  );
+  if (idx >= 0) {
+    leads[idx] = {
+      ...leads[idx],
+      name: customer.name || leads[idx].name,
+      phone: customer.phone || leads[idx].phone || '',
+      interest: customer.interest || customer.unitRef || leads[idx].interest || '',
+      stage: leads[idx].deal && !deal ? leads[idx].stage : stage,
+      ...(deal ? { deal } : {}),
+    };
+  } else {
+    leads.push({
+      id: custId,
+      name: customer.name,
+      phone: customer.phone || '',
+      interest: customer.interest || customer.unitRef || '',
+      date: todayStr(),
+      stage,
+      ...(deal ? { deal } : {}),
+    });
+  }
+  targetBroker.leads = leads;
+  targetBroker.markModified('leads');
+  await targetBroker.save();
+}
+
+async function expireOldLeadBrokers(siteId?: string): Promise<void> {
+  const oneMonthAgo = new Date();
+  oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+  const query: any = {
+    $or: [{ brokerId: { $ne: '' } }, { brokerName: { $ne: '' } }],
+    status: { $ne: 'booked' },
+    inquiryStage: { $ne: 'Converted' },
+  };
+  if (siteId) query.siteId = siteId;
+  const leadsWithBroker = await Customer.find(query);
+  for (const lead of leadsWithBroker) {
+    const refStr = (lead as any).brokerAssignedAt || (lead as any).createdAt;
+    const refDate = refStr ? new Date(refStr) : null;
+    if (!refDate || Number.isNaN(refDate.getTime()) || refDate > oneMonthAgo) continue;
+    lead.brokerId = '';
+    lead.brokerName = '';
+    (lead as any).brokerAssignedAt = '';
+    await lead.save();
+    await syncCustomerBrokerToPipeline(lead.siteId.toString(), lead);
+  }
+}
+
 r.get('/sites/:siteId/customers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
+    await expireOldLeadBrokers(req.params.siteId);
     const customers = await Customer.find({ siteId: req.params.siteId }).sort({ createdAt: -1 });
     res.json({ customers: customers.map(toCustomerDto) });
   } catch (err: any) {
@@ -1021,7 +1171,13 @@ r.get('/sites/:siteId/customers', requireAuth, requireRole('owner', 'office', 'a
 
 r.post('/sites/:siteId/customers', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
-    const customer = await Customer.create({ ...req.body, siteId: req.params.siteId });
+    const hasBroker = Boolean((req.body.brokerId || '').trim() || (req.body.brokerName || '').trim());
+    const customer = await Customer.create({
+      ...req.body,
+      siteId: req.params.siteId,
+      brokerAssignedAt: hasBroker ? new Date().toISOString() : '',
+    });
+    await syncCustomerBrokerToPipeline(req.params.siteId, customer);
     res.status(201).json({ customer: toCustomerDto(customer) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1030,11 +1186,30 @@ r.post('/sites/:siteId/customers', requireAuth, requireRole('owner', 'office'), 
 
 r.patch('/customers/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
-    const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const existing = await Customer.findById(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Customer not found' });
+      return;
+    }
+    const updateBody: any = { ...req.body };
+    if (req.body.brokerId !== undefined || req.body.brokerName !== undefined) {
+      const nextId = String(req.body.brokerId ?? existing.brokerId ?? '').trim();
+      const nextName = String(req.body.brokerName ?? existing.brokerName ?? '').trim();
+      if (!nextId && !nextName) {
+        updateBody.brokerAssignedAt = '';
+      } else if (nextId !== (existing.brokerId || '') || nextName !== (existing.brokerName || '')) {
+        updateBody.brokerAssignedAt = new Date().toISOString();
+      }
+    }
+    const customer = await Customer.findByIdAndUpdate(req.params.id, updateBody, { new: true });
     if (!customer) {
       res.status(404).json({ error: 'Customer not found' });
       return;
     }
+    const linkedBooking = customer.unitRef
+      ? await Booking.findOne({ siteId: customer.siteId, unitRef: customer.unitRef, status: { $ne: 'cancelled' } })
+      : null;
+    await syncCustomerBrokerToPipeline(customer.siteId.toString(), customer, linkedBooking || undefined);
     res.json({ customer: toCustomerDto(customer) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1043,7 +1218,12 @@ r.patch('/customers/:id', requireAuth, requireRole('owner', 'office'), async (re
 
 r.delete('/customers/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
-    await Customer.findByIdAndDelete(req.params.id);
+    const customer = await Customer.findByIdAndDelete(req.params.id);
+    if (customer) {
+      customer.brokerId = '';
+      customer.brokerName = '';
+      await syncCustomerBrokerToPipeline(customer.siteId.toString(), customer);
+    }
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1400,6 +1580,7 @@ const handleBrokerPost = async (req: Request, res: Response): Promise<void> => {
 
 r.get('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
+    await expireOldLeadBrokers(req.params.siteId);
     const brokers = await Broker.find({ siteId: req.params.siteId }).sort({ name: 1 });
     res.json({ brokers: brokers.map(toBrokerDto) });
   } catch (err: any) {
@@ -1409,7 +1590,8 @@ r.get('/sites/:siteId/brokers', requireAuth, requireRole('owner', 'office', 'acc
 
 r.get('/brokers', requireAuth, requireRole('owner', 'office', 'accountant'), async (req: Request, res: Response): Promise<void> => {
   try {
-    const siteId = req.query.siteId;
+    const siteId = req.query.siteId ? String(req.query.siteId) : undefined;
+    await expireOldLeadBrokers(siteId);
     const query = siteId ? { siteId } : {};
     const brokers = await Broker.find(query).sort({ name: 1 });
     res.json({ brokers: brokers.map(toBrokerDto) });
@@ -1555,7 +1737,7 @@ r.get('/documents/:id/download', requireAuth, requireRole('owner', 'office', 'su
   }
 });
 
-r.delete('/documents/:id', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
+r.delete('/documents/:id', requireAuth, requireRole('owner'), async (req: Request, res: Response): Promise<void> => {
   try {
     await DocFile.findByIdAndDelete(req.params.id);
     res.json({ ok: true });

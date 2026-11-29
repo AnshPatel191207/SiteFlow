@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../store';
 import { NavScreenName } from '../drawerContext';
-import { canAccessScreen } from '../permissions';
+import { canAccessScreen, formatRoleLabel } from '../permissions';
 import { navigate } from '../navigationRef';
 import { useAppTheme } from '../themeContext';
 import { Button, Card, ScreenGradient } from '../ui';
@@ -26,7 +26,7 @@ export function AccessGuard({ screen, screenLabel, children }: Props): React.Rea
     return <>{children}</>;
   }
 
-  const roleName = user?.role ? user.role.toUpperCase() : 'STAFF';
+  const roleName = formatRoleLabel(user?.role).toUpperCase();
   const label = screenLabel || screen;
 
   return (

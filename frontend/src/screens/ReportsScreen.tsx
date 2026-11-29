@@ -10,6 +10,7 @@ import { Button, Card, ScreenGradient } from '../ui';
 import { useAppTheme } from '../themeContext';
 import type { MonthlyReport } from '../partners';
 import { previewHtml } from '../pdf';
+import { exportReportToExcel, exportSectionToExcel } from '../xlsx';
 import { showAlert } from '../alerts';
 import { toDDMMYYYY, toYYYYMMDD, todayDDMMYYYY } from '../format';
 
@@ -28,6 +29,19 @@ function exportReport(report: MonthlyReport, fromDateStr: string, toDateStr: str
     <table>${report.metrics.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
     ${report.sections.map(s => `<h2>${esc(s.title)}</h2>${s.rows.length ? `<table><thead><tr>${s.columns.map(c => '<th>' + esc(c) + '</th>').join('')}</tr></thead><tbody>${s.rows.map(r => '<tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('')}</tbody></table>` : '<p>No records.</p>'}`).join('')}</body></html>`;
   return previewHtml(html, `Report_${report.site}_${fromDateStr}_to_${toDateStr}`, { width: 595, height: 842 });
+}
+
+function exportSectionPdf(siteName: string, s: MonthlyReport['sections'][number], fromDateStr: string, toDateStr: string) {
+  const esc = (str: string) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#162536;padding:16px}
+    h1{font-size:22px;margin-bottom:4px;color:#0284c7}h2{font-size:16px;margin:12px 0 8px}
+    .period{font-size:13px;color:#64748b;margin-bottom:14px}
+    table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}th,td{text-align:left;padding:6px;border-bottom:1px solid #ced7df;overflow-wrap:anywhere}th{color:#315169;background:#f8fafc}
+    </style></head><body><h1>${esc(siteName)}</h1><p class="period">${esc(s.title)} · ${esc(fromDateStr)} to ${esc(toDateStr)}</p>
+    ${s.rows.length ? `<table><thead><tr>${s.columns.map(col => '<th>' + esc(col) + '</th>').join('')}</tr></thead><tbody>${s.rows.map(r => '<tr>' + r.map(cell => '<td>' + esc(cell) + '</td>').join('') + '</tr>').join('')}</tbody></table>` : '<p>No records in this date range.</p>'}</body></html>`;
+  const safeTitle = s.title.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return previewHtml(html, `Report_${siteName}_${safeTitle}_${fromDateStr}_to_${toDateStr}`, { width: 595, height: 842 });
 }
 
 export default function ReportsScreen() {
@@ -167,7 +181,7 @@ function Reports({ siteId }: { siteId: string }) {
           ))}
         </View>
 
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
           <Button
             small
             icon="document-text-outline"
@@ -175,6 +189,16 @@ function Reports({ siteId }: { siteId: string }) {
             disabled={!report}
             onPress={() => {
               if (report) exportReport(report, fromDate, toDate).catch((e) => showAlert('Export failed', String(e)));
+            }}
+          />
+          <Button
+            small
+            variant="outline"
+            icon="grid-outline"
+            title="Export Excel"
+            disabled={!report}
+            onPress={() => {
+              if (report) exportReportToExcel(report, fromDate, toDate).catch((e) => showAlert('Export failed', String(e)));
             }}
           />
         </View>
@@ -212,16 +236,60 @@ function Reports({ siteId }: { siteId: string }) {
 
           {report.sections.map((s) => (
             <Card key={s.title} style={{ padding: 12, gap: 8 }}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: expanded === s.title }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                onPress={() => setExpanded(expanded === s.title ? '' : s.title)}
-              >
-                <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', flex: 1 }}>{s.title}</Text>
-                <Text style={{ color: c.subtext }}>{s.rows.length}</Text>
-                <Ionicons name={expanded === s.title ? 'chevron-up' : 'chevron-down'} size={16} color={c.subtext} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: expanded === s.title }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}
+                  onPress={() => setExpanded(expanded === s.title ? '' : s.title)}
+                >
+                  <Text style={{ color: c.text, fontSize: 15, fontWeight: '600', flex: 1 }}>{s.title}</Text>
+                  <Text style={{ color: c.subtext }}>{s.rows.length}</Text>
+                  <Ionicons name={expanded === s.title ? 'chevron-up' : 'chevron-down'} size={16} color={c.subtext} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Export ${s.title} as PDF`}
+                  onPress={() => {
+                    exportSectionPdf(report.site, s, fromDate, toDate).catch((e) => showAlert('Export failed', String(e)));
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingVertical: 5,
+                    paddingHorizontal: 8,
+                    borderRadius: 6,
+                    backgroundColor: c.cardSolid,
+                    borderWidth: 1,
+                    borderColor: c.hairline,
+                  }}
+                >
+                  <Ionicons name="document-text-outline" size={13} color={c.accent} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: c.accent }}>PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Export ${s.title} as Excel`}
+                  onPress={() => {
+                    exportSectionToExcel(report.site, s, fromDate, toDate).catch((e) => showAlert('Export failed', String(e)));
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingVertical: 5,
+                    paddingHorizontal: 8,
+                    borderRadius: 6,
+                    backgroundColor: c.cardSolid,
+                    borderWidth: 1,
+                    borderColor: c.hairline,
+                  }}
+                >
+                  <Ionicons name="grid-outline" size={13} color="#059669" />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#059669' }}>Excel</Text>
+                </TouchableOpacity>
+              </View>
               {expanded === s.title &&
                 (!s.rows.length ? (
                   <Text style={{ color: c.subtext }}>No records in this date range.</Text>

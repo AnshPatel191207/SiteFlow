@@ -22,7 +22,7 @@ import {
 } from '../ui';
 import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
 import { previewPaymentReceiptPdf } from '../pdf';
-import { canAccessScreen, canViewFinancials, canManageMaterials } from '../permissions';
+import { canAccessScreen, canViewFinancials, canManageMaterials, formatRoleLabel } from '../permissions';
 import { NavScreenName } from '../drawerContext';
 
 const c = theme.colors;
@@ -220,7 +220,7 @@ export default function HomeScreen({ navigate }: Props): React.ReactElement {
   };
 
   const userInitial = user?.name ? user.name[0].toUpperCase() : 'U';
-  const roleName = user?.role ? user.role.toUpperCase() : 'STAFF';
+  const roleName = formatRoleLabel(user?.role).toUpperCase();
 
   const handleGenerateReceipt = async (p: Payment) => {
     try {

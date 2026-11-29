@@ -22,7 +22,7 @@ import { useDrawer, NavScreenName } from '../drawerContext';
 import { navigate } from '../navigationRef';
 import { useAuth, useSites } from '../store';
 import { useAppTheme } from '../themeContext';
-import { canAccessScreen } from '../permissions';
+import { canAccessScreen, formatRoleLabel } from '../permissions';
 
 const c = theme.colors;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -160,7 +160,7 @@ export default function NavigationDrawer({ permanent = false }: { permanent?: bo
   };
 
   const userInitial = user?.name ? user.name[0].toUpperCase() : 'U';
-  const roleName = user?.role ? user.role.toUpperCase() : 'STAFF';
+  const roleName = formatRoleLabel(user?.role).toUpperCase();
 
   const panel = (
     <Animated.View

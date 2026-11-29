@@ -218,6 +218,7 @@ export const api = {
       unitRef: string;
       amount: number;
       tokenAmount: number;
+      paymentPlan?: string;
       status: BookingStatus;
       jointBuyers?: JointBuyer[];
       skipTokenRecord?: boolean;

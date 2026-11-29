@@ -40,6 +40,17 @@ import InventoryView from '../components/InventoryView';
 
 const c = theme.colors;
 
+const PAYMENT_PLANS: { key: string; label: string; desc: string }[] = [
+  { key: 'general', label: 'General (Manual)', desc: 'No fixed schedule — update payments manually anytime' },
+  { key: 'down_payment', label: 'Down Payment (100% in 1 Month)', desc: '100% payment within 1 month' },
+  { key: 'semi_down_payment', label: 'Semi Down Payment (50% + 50%)', desc: '50% within 1 month, remaining 50% in 11 months' },
+  { key: 'installments_6', label: '6 Monthly Installments (6 Months)', desc: '6 equal monthly installments over 6 months' },
+  { key: 'installments_12', label: '12 Monthly Installments (12 Months)', desc: '12 equal monthly installments over 12 months' },
+  { key: 'installments_24', label: '24 Monthly Installments (24 Months)', desc: '24 equal monthly installments over 24 months' },
+  { key: 'installments_36', label: '36 Monthly Installments (36 Months)', desc: '36 equal monthly installments over 36 months' },
+  { key: 'construction_linked', label: 'Construction Linked Plan (CLP)', desc: 'Milestone-based payments as construction progresses' },
+];
+
 function SalesSearch({ value, onChange, placeholder }: {
   value: string;
   onChange: (value: string) => void;
@@ -106,6 +117,8 @@ export default function SalesScreen(): React.ReactElement {
   const [bUnit, setBUnit] = useState('');
   const [bAmount, setBAmount] = useState('');
   const [bToken, setBToken] = useState('');
+  const [bPaymentPlan, setBPaymentPlan] = useState('general');
+  const [bPlanExpanded, setBPlanExpanded] = useState(false);
   const [bDate, setBDate] = useState(todayDDMMYYYY());
   const [bPayDate, setBPayDate] = useState(todayDDMMYYYY());
   const [bPayBank, setBPayBank] = useState('');
@@ -129,6 +142,8 @@ export default function SalesScreen(): React.ReactElement {
     setBUnit('');
     setBAmount('');
     setBToken('');
+    setBPaymentPlan('general');
+    setBPlanExpanded(false);
     setBDate(todayDDMMYYYY());
     setBPayDate(todayDDMMYYYY());
     setBPayBank('');
@@ -313,13 +328,23 @@ export default function SalesScreen(): React.ReactElement {
         if (bBuyer3Name.trim()) {
           jointBuyers.push({ name: bBuyer3Name.trim(), nameEnglish: bBuyer3Name.trim().toUpperCase() });
         }
+        const dealVal = Number(bAmount) || 0;
         const tokenVal = Number(bToken) || 0;
+        if (dealVal > 0 && tokenVal > dealVal) {
+          showAlert(
+            'Amount exceeds Sale Deed value',
+            `Token / Advance (${fmtMoney(tokenVal)}) cannot exceed Total Deal / Sale Deed value (${fmtMoney(dealVal)}).`,
+          );
+          setFormBusy(false);
+          return;
+        }
         const { booking: created } = await api.createBooking(activeSiteId, {
           buyerName: bName.trim(),
           buyerPhone: bPhone.trim(),
           unitRef: bUnit.trim(),
-          amount: Number(bAmount) || 0,
+          amount: dealVal,
           tokenAmount: tokenVal,
+          paymentPlan: bPaymentPlan,
           status: 'booked',
           jointBuyers: jointBuyers.length > 0 ? jointBuyers : undefined,
           skipTokenRecord: true,
@@ -383,6 +408,22 @@ export default function SalesScreen(): React.ReactElement {
       const amt = Number(payAmount);
       if (!Number.isFinite(amt) || amt <= 0) {
         showAlert('Invalid amount', 'Enter a positive amount.');
+        return;
+      }
+      const matchedUnit = inventory.find(
+        (u) => u.unitNo.toLowerCase() === (payTarget.unitRef || '').trim().toLowerCase(),
+      );
+      const totalSaleDeedValue =
+        matchedUnit?.saleDeedAmount && matchedUnit.saleDeedAmount > 0
+          ? matchedUnit.saleDeedAmount
+          : payTarget.amount || 0;
+      const alreadyCollected = payTarget.collected || 0;
+      if (totalSaleDeedValue > 0 && alreadyCollected + amt > totalSaleDeedValue) {
+        const remaining = Math.max(0, totalSaleDeedValue - alreadyCollected);
+        showAlert(
+          'Amount exceeds Sale Deed value',
+          `Payment of ${fmtMoney(amt)} exceeds the remaining balance of ${fmtMoney(remaining)} (Total Sale Deed value: ${fmtMoney(totalSaleDeedValue)}).`,
+        );
         return;
       }
       setPayBusy(true);
@@ -800,7 +841,7 @@ export default function SalesScreen(): React.ReactElement {
       }
     };
 
-    const genDoc = async (kind: 'agreement' | 'deed') => {
+    const genDoc = async (kind: 'agreement' | 'deed', format: 'pdf' | 'word' = 'pdf') => {
       if (!docTarget || !activeSite) return;
       const contact = customers.find(customer => isBookingContact(customer, docTarget));
       const b = {
@@ -828,9 +869,9 @@ export default function SalesScreen(): React.ReactElement {
         };
 
         if (kind === 'agreement') {
-          await previewAgreementPdf(b, activeSite, undefined, undefined, overrides);
+          await previewAgreementPdf(b, activeSite, undefined, undefined, overrides, format);
         } else {
-          await previewDeedPdf(b, activeSite, undefined, undefined, overrides);
+          await previewDeedPdf(b, activeSite, undefined, undefined, overrides, format);
         }
         setDocTarget(null);
       } catch (e) {
@@ -1132,6 +1173,105 @@ export default function SalesScreen(): React.ReactElement {
                               </View>
                             </View>
 
+                            <Field label="Payment Method / Installment Plan">
+                              <View>
+                                <TouchableOpacity
+                                  accessibilityRole="button"
+                                  onPress={() => setBPlanExpanded(!bPlanExpanded)}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 11,
+                                    borderRadius: 10,
+                                    borderWidth: 1,
+                                    borderColor: c.cardBorder,
+                                    backgroundColor: c.cardSolid,
+                                  }}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 14, fontWeight: '600', color: c.text }}>
+                                      {(PAYMENT_PLANS.find((p) => p.key === bPaymentPlan) || PAYMENT_PLANS[0]).label}
+                                    </Text>
+                                    <Text style={{ fontSize: 11, color: c.subtext, marginTop: 2 }}>
+                                      {(PAYMENT_PLANS.find((p) => p.key === bPaymentPlan) || PAYMENT_PLANS[0]).desc}
+                                    </Text>
+                                  </View>
+                                  <Ionicons name={bPlanExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.subtext} />
+                                </TouchableOpacity>
+                                {bPlanExpanded && (
+                                  <View
+                                    style={{
+                                      marginTop: 4,
+                                      borderRadius: 8,
+                                      borderWidth: 1,
+                                      borderColor: c.cardBorder,
+                                      backgroundColor: c.cardSolid,
+                                      overflow: 'hidden',
+                                    }}
+                                  >
+                                    {PAYMENT_PLANS.map((plan) => {
+                                      const isSel = bPaymentPlan === plan.key;
+                                      return (
+                                        <TouchableOpacity
+                                          key={plan.key}
+                                          onPress={() => {
+                                            setBPaymentPlan(plan.key);
+                                            setBPlanExpanded(false);
+                                          }}
+                                          style={{
+                                            paddingHorizontal: 12,
+                                            paddingVertical: 10,
+                                            borderBottomWidth: 1,
+                                            borderBottomColor: c.hairline,
+                                            backgroundColor: isSel ? c.accentSoft : 'transparent',
+                                          }}
+                                        >
+                                          <Text style={{ fontSize: 13, fontWeight: isSel ? '700' : '600', color: isSel ? c.accent : c.text }}>
+                                            {plan.label}
+                                          </Text>
+                                          <Text style={{ fontSize: 11, color: c.subtext, marginTop: 1 }}>{plan.desc}</Text>
+                                        </TouchableOpacity>
+                                      );
+                                    })}
+                                  </View>
+                                )}
+                                {(() => {
+                                  const total = Number(bAmount) || 0;
+                                  const tok = Number(bToken) || 0;
+                                  const bal = Math.max(0, total - tok);
+                                  if (total <= 0) return null;
+                                  if (bPaymentPlan === 'down_payment') {
+                                    return (
+                                      <Text style={{ fontSize: 11, color: c.accent, fontWeight: '600', marginTop: 5 }}>
+                                        Schedule: Remaining {fmtMoney(bal)} (100% total) due within 1 month.
+                                      </Text>
+                                    );
+                                  }
+                                  if (bPaymentPlan === 'semi_down_payment') {
+                                    const half = Math.round(total * 0.5);
+                                    return (
+                                      <Text style={{ fontSize: 11, color: c.accent, fontWeight: '600', marginTop: 5 }}>
+                                        Schedule: {fmtMoney(half)} (50%) in 1 month + {fmtMoney(total - half)} (50%) in 11 months.
+                                      </Text>
+                                    );
+                                  }
+                                  const mMatch = bPaymentPlan.match(/^installments_(\d+)$/);
+                                  if (mMatch) {
+                                    const months = Number(mMatch[1]);
+                                    const perMonth = Math.round(bal / months);
+                                    return (
+                                      <Text style={{ fontSize: 11, color: c.accent, fontWeight: '600', marginTop: 5 }}>
+                                        Schedule: {months} × {fmtMoney(perMonth)} / month (on balance {fmtMoney(bal)}).
+                                      </Text>
+                                    );
+                                  }
+                                  return null;
+                                })()}
+                              </View>
+                            </Field>
+
                             {Number(bToken) > 0 && (
                               <View style={{ gap: 10, padding: 10, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
                                 <Text style={{ fontSize: 12, fontWeight: '700', color: c.accent }}>
@@ -1228,6 +1368,14 @@ export default function SalesScreen(): React.ReactElement {
                               <Text style={styles.bMeta}>
                                 Unit {item.unitRef || '—'} {item.buyerPhone ? `• ${item.buyerPhone}` : ''}
                               </Text>
+                              {item.paymentPlan && item.paymentPlan !== 'general' ? (
+                                <View style={{ flexDirection: 'row', marginTop: 4 }}>
+                                  <Badge
+                                    label={`Plan: ${(PAYMENT_PLANS.find((p) => p.key === item.paymentPlan)?.label || item.paymentPlan)}`}
+                                    tone="accent"
+                                  />
+                                </View>
+                              ) : null}
                             </View>
                             <View style={{ flexDirection: 'row' }}>
                               {(['Edit buyer', 'Call', 'WhatsApp'] as const).map((action, i) => <TouchableOpacity key={action}
@@ -2153,6 +2301,41 @@ export default function SalesScreen(): React.ReactElement {
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 12, paddingBottom: 16 }}>
+                {(() => {
+                  if (!payTarget) return null;
+                  const matchedUnit = inventory.find(
+                    (u) => u.unitNo.toLowerCase() === (payTarget.unitRef || '').trim().toLowerCase(),
+                  );
+                  const totalSaleDeedValue =
+                    matchedUnit?.saleDeedAmount && matchedUnit.saleDeedAmount > 0
+                      ? matchedUnit.saleDeedAmount
+                      : payTarget.amount || 0;
+                  const alreadyCollected = payTarget.collected || 0;
+                  const remaining = Math.max(0, totalSaleDeedValue - alreadyCollected);
+                  const entered = Number(payAmount) || 0;
+                  const exceeds = totalSaleDeedValue > 0 && alreadyCollected + entered > totalSaleDeedValue;
+                  return (
+                    <View
+                      style={{
+                        padding: 10,
+                        borderRadius: 10,
+                        backgroundColor: exceeds ? 'rgba(239,68,68,0.1)' : c.accentSoft,
+                        borderWidth: 1,
+                        borderColor: exceeds ? c.danger : c.cardBorder,
+                        gap: 3,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: exceeds ? c.danger : c.text }}>
+                        Sale Deed Value: {fmtMoney(totalSaleDeedValue)} · Remaining: {fmtMoney(remaining)}
+                      </Text>
+                      {exceeds && (
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: c.danger }}>
+                          Entered amount ({fmtMoney(entered)}) exceeds remaining balance ({fmtMoney(remaining)}).
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })()}
                 <View style={styles.formRow}>
                   <View style={{ flex: 1 }}>
                     <Field label="Amount (₹)">
@@ -2340,42 +2523,84 @@ export default function SalesScreen(): React.ReactElement {
                       {/* ONLY TWO SELECTIONS */}
                       <View style={{ gap: 12, marginTop: 4 }}>
                         {/* Option 1: Sale Agreement */}
-                        <TouchableOpacity
-                          style={styles.docSelectCard}
-                          onPress={() => genDoc('agreement')}
-                          disabled={docBusy}
-                          activeOpacity={0.8}
-                        >
-                          <View style={[styles.docSelectIcon, { backgroundColor: c.accentSoft }]}>
-                            <Ionicons name="reader-outline" size={26} color={c.accent} />
+                        <View style={[styles.docSelectCard, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+                          <TouchableOpacity
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                            onPress={() => genDoc('agreement', 'pdf')}
+                            disabled={docBusy}
+                            activeOpacity={0.8}
+                          >
+                            <View style={[styles.docSelectIcon, { backgroundColor: c.accentSoft }]}>
+                              <Ionicons name="reader-outline" size={26} color={c.accent} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.docSelectTitle}>૧. બાનાખતનો કરાર (Sale Agreement)</Text>
+                              <Text style={styles.docSelectSub}>
+                                Complete 27 Pages Gujarati Legal Banakhat Document with full terms, conditions and buyer schedule.
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Button
+                              small
+                              title="Export PDF"
+                              icon="document-text-outline"
+                              variant="primary"
+                              disabled={docBusy}
+                              onPress={() => genDoc('agreement', 'pdf')}
+                              style={{ flex: 1 }}
+                            />
+                            <Button
+                              small
+                              title="Export Word (.doc)"
+                              icon="document-outline"
+                              variant="outline"
+                              disabled={docBusy}
+                              onPress={() => genDoc('agreement', 'word')}
+                              style={{ flex: 1 }}
+                            />
                           </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.docSelectTitle}>૧. બાનાખતનો કરાર (Sale Agreement)</Text>
-                            <Text style={styles.docSelectSub}>
-                              Complete 27 Pages Gujarati Legal Banakhat Document with full terms, conditions and buyer schedule.
-                            </Text>
-                          </View>
-                          <Ionicons name="chevron-forward" size={20} color={c.subtext} />
-                        </TouchableOpacity>
+                        </View>
 
                         {/* Option 2: Sale Deed */}
-                        <TouchableOpacity
-                          style={styles.docSelectCard}
-                          onPress={() => genDoc('deed')}
-                          disabled={docBusy}
-                          activeOpacity={0.8}
-                        >
-                          <View style={[styles.docSelectIcon, { backgroundColor: '#ecfdf5' }]}>
-                            <Ionicons name="ribbon-outline" size={26} color="#059669" />
+                        <View style={[styles.docSelectCard, { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+                          <TouchableOpacity
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                            onPress={() => genDoc('deed', 'pdf')}
+                            disabled={docBusy}
+                            activeOpacity={0.8}
+                          >
+                            <View style={[styles.docSelectIcon, { backgroundColor: '#ecfdf5' }]}>
+                              <Ionicons name="ribbon-outline" size={26} color="#059669" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.docSelectTitle}>૨. વેચાણ દસ્તાવેજ (Sale Deed)</Text>
+                              <Text style={styles.docSelectSub}>
+                                Complete 17 Pages Gujarati Registered Sale Deed with clause (H) agreement references and schedule.
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Button
+                              small
+                              title="Export PDF"
+                              icon="document-text-outline"
+                              variant="primary"
+                              disabled={docBusy}
+                              onPress={() => genDoc('deed', 'pdf')}
+                              style={{ flex: 1 }}
+                            />
+                            <Button
+                              small
+                              title="Export Word (.doc)"
+                              icon="document-outline"
+                              variant="outline"
+                              disabled={docBusy}
+                              onPress={() => genDoc('deed', 'word')}
+                              style={{ flex: 1 }}
+                            />
                           </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.docSelectTitle}>૨. વેચાણ દસ્તાવેજ (Sale Deed)</Text>
-                            <Text style={styles.docSelectSub}>
-                              Complete 17 Pages Gujarati Registered Sale Deed with clause (H) agreement references and schedule.
-                            </Text>
-                          </View>
-                          <Ionicons name="chevron-forward" size={20} color={c.subtext} />
-                        </TouchableOpacity>
+                        </View>
                       </View>
                     </>
                   );

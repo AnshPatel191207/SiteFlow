@@ -190,6 +190,7 @@ export interface IBooking extends Document {
   unitRef: string;
   amount: number;
   tokenAmount: number;
+  paymentPlan?: string;
   status: BookingStatus;
   panProof?: string;
   aadhaarProof?: string;
@@ -207,6 +208,7 @@ const bookingSchema = new Schema<IBooking>(
     unitRef: { type: String, default: '' },
     amount: { type: Number, default: 0 },
     tokenAmount: { type: Number, default: 0 },
+    paymentPlan: { type: String, default: 'general' },
     status: { type: String, enum: ['booked', 'registered', 'cancelled'], default: 'booked' },
     panProof: { type: String, default: '' },
     aadhaarProof: { type: String, default: '' },
@@ -360,6 +362,7 @@ export interface ICustomer extends Document {
   budget?: number;
   brokerId?: string;
   brokerName?: string;
+  brokerAssignedAt?: string;
   panProof?: string;
   aadhaarProof?: string;
   proofs?: { id: string; type: string; name: string; dataUrl: string; uploadedAt: string }[];
@@ -390,6 +393,7 @@ const customerSchema = new Schema<ICustomer>(
     budget: { type: Number, default: 0 },
     brokerId: { type: String, default: '' },
     brokerName: { type: String, default: '' },
+    brokerAssignedAt: { type: String, default: '' },
     panProof: { type: String, default: '' },
     aadhaarProof: { type: String, default: '' },
     proofs: { type: [Schema.Types.Mixed], default: [] },

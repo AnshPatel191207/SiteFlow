@@ -29,6 +29,8 @@ export async function connectDB(): Promise<typeof mongoose> {
     .then((m) => {
       // eslint-disable-next-line no-console
       console.log('[db] Connected to MongoDB');
+      // Drop legacy stale unique index on bookings.bookingId if it exists
+      m.connection.collection('bookings').dropIndex('bookingId_1').catch(() => {});
       return m;
     })
     .catch((err) => {

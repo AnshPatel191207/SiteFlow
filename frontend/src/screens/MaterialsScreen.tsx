@@ -25,17 +25,88 @@ import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
 const c = theme.colors;
 
 const materialCatalog: Record<string, string> = {
-  'Cement (OPC 53)': 'bag', 'Cement (PPC)': 'bag', 'Ready-mix concrete': 'm³',
-  'TMT reinforcement bars': 'kg', 'Binding wire': 'kg', 'Structural steel': 'kg',
-  'River sand': 'cft', 'Manufactured sand': 'cft', 'Coarse aggregate': 'cft',
-  'Red bricks': 'piece', 'AAC blocks': 'piece', 'Concrete blocks': 'piece',
-  'Shuttering plywood': 'sheet', 'Timber': 'cft', 'Waterproofing compound': 'kg',
-  'PVC drainage pipe': 'm', 'CPVC water pipe': 'm', 'Pipe fittings': 'piece',
-  'Electrical conduit': 'm', 'Electrical cable': 'm', 'Switches and sockets': 'piece',
-  'Floor tiles': 'm²', 'Wall tiles': 'm²', 'Granite': 'm²', 'Tile adhesive': 'bag',
-  'Gypsum plaster': 'bag', 'Wall putty': 'bag', 'Primer': 'L', 'Paint': 'L',
-  'Doors': 'piece', 'Windows': 'piece', 'Glass': 'm²', 'Sanitary fixtures': 'piece',
-  'Fasteners': 'kg', 'Diesel': 'L', 'Safety equipment': 'piece',
+  // Cement & Concrete
+  'Cement (OPC 53 Grade)': 'bag',
+  'Cement (OPC 43 Grade)': 'bag',
+  'Cement (PPC)': 'bag',
+  'White Cement': 'bag',
+  'Ready-Mix Concrete (M20)': 'm³',
+  'Ready-Mix Concrete (M25)': 'm³',
+  'Ready-Mix Concrete (M30)': 'm³',
+
+  // Steel & Reinforcement (by diameter / type)
+  'TMT Steel Bars 8mm': 'kg',
+  'TMT Steel Bars 10mm': 'kg',
+  'TMT Steel Bars 12mm': 'kg',
+  'TMT Steel Bars 16mm': 'kg',
+  'TMT Steel Bars 20mm': 'kg',
+  'TMT Steel Bars 25mm': 'kg',
+  'TMT Steel Bars 32mm': 'kg',
+  'Binding Wire (18/20 Gauge)': 'kg',
+  'Structural Steel (Angles / Channels / Beams)': 'kg',
+  'MS Plates / Flats': 'kg',
+
+  // Sand & Aggregates
+  'River Sand (Plaster / Fine)': 'cft',
+  'Manufactured Sand (M-Sand)': 'cft',
+  'Coarse Aggregate (10mm / Grit)': 'cft',
+  'Coarse Aggregate (20mm / Kapchi)': 'cft',
+  'Coarse Aggregate (40mm / Metal)': 'cft',
+
+  // Bricks & Blocks
+  'Red Clay Bricks': 'piece',
+  'Fly Ash Bricks': 'piece',
+  'AAC Blocks (4 inch / 100mm)': 'piece',
+  'AAC Blocks (6 inch / 150mm)': 'piece',
+  'AAC Blocks (8 inch / 200mm)': 'piece',
+  'Concrete Solid / Hollow Blocks': 'piece',
+  'Block Jointing Mortar': 'bag',
+
+  // Shuttering, Timber & Waterproofing
+  'Shuttering Plywood (12mm)': 'sheet',
+  'Shuttering Plywood (18mm)': 'sheet',
+  'Timber / Ballis / Battens': 'cft',
+  'Waterproofing Compound (Liquid / Powder)': 'kg',
+
+  // Plumbing & Pipes
+  'PVC Drainage Pipe (75mm / 3 inch)': 'm',
+  'PVC Drainage Pipe (110mm / 4 inch)': 'm',
+  'PVC Drainage Pipe (160mm / 6 inch)': 'm',
+  'CPVC Water Pipe (1/2 inch / 15mm)': 'm',
+  'CPVC Water Pipe (3/4 inch / 20mm)': 'm',
+  'CPVC Water Pipe (1 inch / 25mm)': 'm',
+  'UPVC Pipe (1 inch)': 'm',
+  'UPVC Pipe (1.5 inch)': 'm',
+  'UPVC Pipe (2 inch)': 'm',
+  'Pipe Fittings (Elbows / Tees / Couplers)': 'piece',
+
+  // Electrical
+  'Electrical Conduit Pipe (20mm)': 'm',
+  'Electrical Conduit Pipe (25mm)': 'm',
+  'Electrical Wire (1.0 sq.mm)': 'm',
+  'Electrical Wire (1.5 sq.mm)': 'm',
+  'Electrical Wire (2.5 sq.mm)': 'm',
+  'Electrical Wire (4.0 sq.mm)': 'm',
+  'Electrical Wire (6.0 sq.mm)': 'm',
+  'Modular Switches & Sockets': 'piece',
+  'MCB & Distribution Boards': 'piece',
+
+  // Finishing & Hardware
+  'Floor Tiles (Vitrified 2x2 / 2x4)': 'm²',
+  'Wall Tiles (Ceramic)': 'm²',
+  'Granite / Marble Slabs': 'm²',
+  'Tile Adhesive (20kg)': 'bag',
+  'Gypsum Plaster': 'bag',
+  'Wall Putty (Acrylic / White)': 'bag',
+  'Interior / Exterior Primer': 'L',
+  'Emulsion / Weathercoat Paint': 'L',
+  'Flush Doors / Main Doors': 'piece',
+  'Aluminium / UPVC Windows': 'piece',
+  'Toughened / Clear Glass': 'm²',
+  'Sanitary Fixtures & CP Fittings': 'piece',
+  'Nails, Screws & Fasteners': 'kg',
+  'Diesel / Fuel': 'L',
+  'Safety Helmets, Belts & PPE': 'piece',
 };
 
 export default function MaterialsScreen(): React.ReactElement {
