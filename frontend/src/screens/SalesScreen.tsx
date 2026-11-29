@@ -5,6 +5,8 @@ import { OccupationInput } from '../components/OccupationInput';
 import { AgeDropdownInput } from '../components/AgeDropdownInput';
 import { ReligionDropdownInput } from '../components/ReligionDropdownInput';
 import { BankDropdownInput } from '../components/BankDropdownInput';
+import { BrokerDropdownInput } from '../components/BrokerDropdownInput';
+import { UnitDropdownInput } from '../components/UnitDropdownInput';
 import { File as ExpoFile } from 'expo-file-system';
 import { showAlert } from '../alerts';
 import { useDesktopLayout, desktopDialog, desktopOverlay } from '../layout';
@@ -16,7 +18,6 @@ import {
   Modal,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -27,18 +28,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { theme, createThemedStyles } from '../theme';
 import { api } from '../api';
 import { useSites } from '../store';
-import { Booking, Customer, FlatShopInventory, Invoice, Payment, PaymentMode, ProofDoc, JointBuyer } from '../types';
-import { fmtDate, fmtMoney, todayStr, todayDDMMYYYY, toDDMMYYYY, toYYYYMMDD } from '../format';
+import { Booking, Customer, FlatShopInventory, Payment, PaymentMode, ProofDoc, JointBuyer } from '../types';
+import { fmtMoney, todayDDMMYYYY, toDDMMYYYY } from '../format';
 import { Broker } from '../partners';
 import { Badge, Button, Card, Empty, Field, ProgressBar, ScreenGradient, Skeleton, TextInput } from '../ui';
 import { NoActiveSite, ScreenHeader, SiteBar } from '../components';
-import { receiptNumber, previewAgreementPdf, previewDeedPdf, previewInvoicePdf, previewReceiptPdf, previewPaymentReceiptPdf, printProofDocument } from '../pdf';
+import { receiptNumber, previewAgreementPdf, previewDeedPdf, previewReceiptPdf, previewPaymentReceiptPdf, printProofDocument } from '../pdf';
 import * as FileSystem from 'expo-file-system/legacy';
 import { BookingRow, parseBookingsXlsx } from '../xlsx';
 import InventoryView from '../components/InventoryView';
 
 const c = theme.colors;
-const MODES: PaymentMode[] = ['cash', 'upi', 'bank', 'cheque'];
 
 function SalesSearch({ value, onChange, placeholder }: {
   value: string;
@@ -94,17 +94,80 @@ export default function SalesScreen(): React.ReactElement {
 
   // New booking form modal / card
   const [showBookingForm, setShowBookingForm] = useState(false);
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
   const [bName, setBName] = useState('');
   const [bPhone, setBPhone] = useState('');
+  const [bEmail, setBEmail] = useState('');
+  const [bPan, setBPan] = useState('');
+  const [bAddress, setBAddress] = useState('');
+  const [bShowJointBuyers, setBShowJointBuyers] = useState(false);
+  const [bBuyer2Name, setBBuyer2Name] = useState('');
+  const [bBuyer3Name, setBBuyer3Name] = useState('');
   const [bUnit, setBUnit] = useState('');
   const [bAmount, setBAmount] = useState('');
   const [bToken, setBToken] = useState('');
+  const [bDate, setBDate] = useState(todayDDMMYYYY());
+  const [bPayDate, setBPayDate] = useState(todayDDMMYYYY());
+  const [bPayBank, setBPayBank] = useState('');
+  const [bPayRef, setBPayRef] = useState('');
+  const [bPayNote, setBPayNote] = useState('Booking token');
+  const [bBrokerId, setBBrokerId] = useState('');
+  const [bBrokerName, setBBrokerName] = useState('');
+  const [bNotes, setBNotes] = useState('');
   const [formBusy, setFormBusy] = useState(false);
 
+  const resetBookingForm = () => {
+    setConvertingLeadId(null);
+    setBName('');
+    setBPhone('');
+    setBEmail('');
+    setBPan('');
+    setBAddress('');
+    setBShowJointBuyers(false);
+    setBBuyer2Name('');
+    setBBuyer3Name('');
+    setBUnit('');
+    setBAmount('');
+    setBToken('');
+    setBDate(todayDDMMYYYY());
+    setBPayDate(todayDDMMYYYY());
+    setBPayBank('');
+    setBPayRef('');
+    setBPayNote('Booking token');
+    setBBrokerId('');
+    setBBrokerName('');
+    setBNotes('');
+  };
+
   const handleBookUnitFromInventory = (unit: FlatShopInventory) => {
+    resetBookingForm();
     setBUnit(unit.unitNo);
     setBAmount(String(unit.saleDeedAmount || ''));
     setBToken(String(Math.round((unit.saleDeedAmount || 0) * 0.1)));
+    setShowBookingForm(true);
+    setTab('bookings');
+  };
+
+  const convertLeadToBooking = (lead: Customer) => {
+    resetBookingForm();
+    setConvertingLeadId(lead.id);
+    setBName(lead.name || '');
+    setBPhone(lead.phone || '');
+    setBEmail(lead.email || '');
+    setBPan(lead.pan || '');
+    setBAddress(lead.address || '');
+    setBUnit(lead.unitRef || '');
+    setBBrokerId(lead.brokerId || '');
+    setBBrokerName(lead.brokerName || '');
+    setBNotes(lead.notes || '');
+    if (lead.budget && lead.budget > 0) {
+      setBAmount(String(lead.budget));
+    }
+    if (lead.jointBuyers && lead.jointBuyers.length > 0) {
+      setBShowJointBuyers(true);
+      setBBuyer2Name(lead.jointBuyers[0]?.name || '');
+      setBBuyer3Name(lead.jointBuyers[1]?.name || '');
+    }
     setShowBookingForm(true);
     setTab('bookings');
   };
@@ -131,7 +194,6 @@ export default function SalesScreen(): React.ReactElement {
   } | null>(null);
   const [recAmount, setRecAmount] = useState('500000');
   const [recNo, setRecNo] = useState('');
-  const [recMode, setRecMode] = useState<PaymentMode>('bank');
   const [recBank, setRecBank] = useState('');
   const [recBranch, setRecBranch] = useState('');
   const [recRef, setRecRef] = useState('');
@@ -147,8 +209,6 @@ export default function SalesScreen(): React.ReactElement {
   const [editingCustId, setEditingCustId] = useState<string | null>(null);
   const [cName, setCName] = useState('');
   const [cNameGujarati, setCNameGujarati] = useState('');
-  const [cBuyer2Name, setCBuyer2Name] = useState('');
-  const [cBuyer3Name, setCBuyer3Name] = useState('');
   const [cPhone, setCPhone] = useState('');
   const [cEmail, setCEmail] = useState('');
   const [cPan, setCPan] = useState('');
@@ -246,19 +306,69 @@ export default function SalesScreen(): React.ReactElement {
       }
       setFormBusy(true);
       try {
-        await api.createBooking(activeSiteId, {
+        const jointBuyers: JointBuyer[] = [];
+        if (bBuyer2Name.trim()) {
+          jointBuyers.push({ name: bBuyer2Name.trim(), nameEnglish: bBuyer2Name.trim().toUpperCase() });
+        }
+        if (bBuyer3Name.trim()) {
+          jointBuyers.push({ name: bBuyer3Name.trim(), nameEnglish: bBuyer3Name.trim().toUpperCase() });
+        }
+        const tokenVal = Number(bToken) || 0;
+        const { booking: created } = await api.createBooking(activeSiteId, {
           buyerName: bName.trim(),
           buyerPhone: bPhone.trim(),
           unitRef: bUnit.trim(),
           amount: Number(bAmount) || 0,
-          tokenAmount: Number(bToken) || 0,
+          tokenAmount: tokenVal,
           status: 'booked',
+          jointBuyers: jointBuyers.length > 0 ? jointBuyers : undefined,
+          skipTokenRecord: true,
         });
-        setBName('');
-        setBPhone('');
-        setBUnit('');
-        setBAmount('');
-        setBToken('');
+
+        if (tokenVal > 0 && created?.id) {
+          await api.addPayment(created.id, {
+            amount: tokenVal,
+            mode: 'bank',
+            date: bPayDate.trim() ? toDDMMYYYY(bPayDate.trim()) : todayDDMMYYYY(),
+            bankName: bPayBank.trim() || undefined,
+            refNo: bPayRef.trim() || undefined,
+            note: bPayNote.trim() || 'Booking token',
+          });
+        }
+
+        if (convertingLeadId) {
+          await api.updateCustomer(convertingLeadId, {
+            name: bName.trim(),
+            phone: bPhone.trim(),
+            email: bEmail.trim(),
+            pan: bPan.trim().toUpperCase(),
+            address: bAddress.trim(),
+            unitRef: bUnit.trim(),
+            brokerId: bBrokerId,
+            brokerName: bBrokerName,
+            notes: bNotes.trim(),
+            jointBuyers,
+            inquiryStage: 'Converted',
+          });
+        } else if (
+          created?.id &&
+          (bEmail.trim() || bPan.trim() || bAddress.trim() || bBrokerId || bBrokerName || bNotes.trim() || jointBuyers.length > 0)
+        ) {
+          await api.editBookingContact(created.id, {
+            name: bName.trim(),
+            phone: bPhone.trim(),
+            email: bEmail.trim(),
+            pan: bPan.trim().toUpperCase(),
+            address: bAddress.trim(),
+            unitRef: bUnit.trim(),
+            brokerId: bBrokerId,
+            brokerName: bBrokerName,
+            notes: bNotes.trim(),
+            jointBuyers,
+          });
+        }
+
+        resetBookingForm();
         setShowBookingForm(false);
         await load();
       } catch (e) {
@@ -378,8 +488,6 @@ export default function SalesScreen(): React.ReactElement {
       setCName('');
       setCNameGujarati('');
       setCNameEnglish('');
-      setCBuyer2Name('');
-      setCBuyer3Name('');
       setCPhone('');
       setCEmail('');
       setCPan('');
@@ -421,8 +529,6 @@ export default function SalesScreen(): React.ReactElement {
       setCName(c.name || b?.buyerName || '');
       setCNameGujarati(c.nameGujarati || '');
       setCNameEnglish(c.nameEnglish || b?.buyerNameEnglish || '');
-      setCBuyer2Name(c.jointBuyers?.[0]?.name || b?.jointBuyers?.[0]?.name || '');
-      setCBuyer3Name(c.jointBuyers?.[1]?.name || b?.jointBuyers?.[1]?.name || '');
       setCPhone(c.phone || b?.buyerPhone || '');
       setCEmail(c.email || '');
       setCPan(c.pan || '');
@@ -663,34 +769,6 @@ export default function SalesScreen(): React.ReactElement {
       }
     };
 
-    // Receipt Modal Openers
-    const openReceiptForBooking = (b: Booking) => {
-      const bookingPayments = payments.filter((p) => p.bookingId === b.id);
-      const lastPayment = bookingPayments.find(p => !p.reversed && !p.receiptDeleted);
-      const amt = lastPayment ? lastPayment.amount : (b.collected > 0 ? b.collected : (b.tokenAmount > 0 ? b.tokenAmount : b.amount));
-      const contact = customers.find(c => isBookingContact(c, b));
-      const jointNames = (b.jointBuyers && b.jointBuyers.length > 0)
-        ? b.jointBuyers.map(j => j.name)
-        : (contact?.jointBuyers ? contact.jointBuyers.map(j => j.name) : []);
-      const allNames = [b.buyerName, ...jointNames].filter(Boolean);
-      const displayName = allNames.length > 0 ? allNames.join(' / ') : b.buyerName;
-
-      setReceiptTarget({
-        buyerName: displayName,
-        unitRef: b.unitRef,
-        amount: amt,
-        bookingId: b.id,
-      });
-      setRecAmount(String(amt));
-      setRecNo(lastPayment?.receiptSerial != null ? receiptNumber(lastPayment.receiptSerial) : '');
-      setRecBranch(lastPayment?.bankBranch || '');
-      setRecMode(lastPayment?.mode || 'bank');
-      setRecBank(lastPayment?.bankName || '');
-      setRecRef(lastPayment?.refNo ? lastPayment.refNo.replace(/^(?:ref|ref\s*no\.?|reference)\s*[:\-]?\s*/i, '').trim() : '');
-      setRecDate(toDDMMYYYY(lastPayment?.date) || todayDDMMYYYY());
-      setRecChequeDate(toDDMMYYYY(lastPayment?.chequeDate || lastPayment?.date) || todayDDMMYYYY());
-    };
-
     const previewReceipt = async () => {
       if (!receiptTarget) return;
       const amt = Number(recAmount) || 0;
@@ -899,20 +977,35 @@ export default function SalesScreen(): React.ReactElement {
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><SalesSearch value={bookingSearch} onChange={setBookingSearch} placeholder="Search buyer, unit, phone or status" />
                           <TouchableOpacity style={styles.addCustBtn} accessibilityRole="button"
                             accessibilityLabel={showBookingForm ? 'Cancel new booking' : 'New booking'}
-                            onPress={() => setShowBookingForm(!showBookingForm)}>
+                            onPress={() => {
+                              if (showBookingForm) {
+                                resetBookingForm();
+                                setShowBookingForm(false);
+                              } else {
+                                resetBookingForm();
+                                setShowBookingForm(true);
+                              }
+                            }}>
                             <Ionicons name={showBookingForm ? 'close' : 'add'} size={16} color="#fff" style={{ marginRight: 6 }} />
                             <Text style={styles.addCustBtnText}>{showBookingForm ? 'Cancel' : 'Add'}</Text>
                           </TouchableOpacity>
                         </View>
                         {showBookingForm ? (
                           <Card style={{ gap: 12, marginBottom: 4 }}>
-                            <Text style={styles.formTitle}>New booking</Text>
-                            <Field label="Buyer name">
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <Text style={styles.formTitle}>
+                                {convertingLeadId ? 'Convert Lead to Booking' : 'New Booking'}
+                              </Text>
+                              {convertingLeadId ? <Badge label="From Lead" tone="accent" /> : null}
+                            </View>
+
+                            <Field label="1st Buyer Name *">
                               <TextInput value={bName} onChangeText={setBName} placeholder="Full name" />
                             </Field>
+
                             <View style={styles.formRow}>
                               <View style={{ flex: 1 }}>
-                                <Field label="Phone" hint={mobileError(bPhone)}>
+                                <Field label="Phone Number *" hint={mobileError(bPhone)}>
                                   <TextInput
                                     value={bPhone}
                                     onChangeText={setBPhone}
@@ -922,24 +1015,188 @@ export default function SalesScreen(): React.ReactElement {
                                 </Field>
                               </View>
                               <View style={{ flex: 1 }}>
-                                <Field label="Unit ref">
-                                  <TextInput value={bUnit} onChangeText={setBUnit} placeholder="A-302" />
+                                <Field label="Email">
+                                  <TextInput
+                                    value={bEmail}
+                                    onChangeText={setBEmail}
+                                    placeholder="name@email.com"
+                                    keyboardType="email-address"
+                                    autoCapitalize="none"
+                                  />
                                 </Field>
                               </View>
                             </View>
+
                             <View style={styles.formRow}>
                               <View style={{ flex: 1 }}>
-                                <Field label="Amount (₹)">
+                                <Field label="PAN Card No." hint={panError(bPan)}>
+                                  <TextInput
+                                    value={bPan}
+                                    onChangeText={(t) => setBPan(t.toUpperCase())}
+                                    placeholder="ABCDE1234F"
+                                    autoCapitalize="characters"
+                                  />
+                                </Field>
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Field label="Booking Date">
+                                  <TextInput
+                                    value={bDate}
+                                    onChangeText={setBDate}
+                                    placeholder="DD-MM-YYYY"
+                                  />
+                                </Field>
+                              </View>
+                            </View>
+
+                            <Field label="Residential Address">
+                              <TextInput
+                                value={bAddress}
+                                onChangeText={setBAddress}
+                                placeholder="Full residential address"
+                              />
+                            </Field>
+
+                            <TouchableOpacity
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                paddingVertical: 8,
+                                paddingHorizontal: 10,
+                                borderRadius: 8,
+                                backgroundColor: bShowJointBuyers ? c.accentSoft : c.hairline,
+                                gap: 8,
+                              }}
+                              onPress={() => setBShowJointBuyers(!bShowJointBuyers)}
+                            >
+                              <Ionicons
+                                name={bShowJointBuyers ? 'checkbox-outline' : 'square-outline'}
+                                size={18}
+                                color={bShowJointBuyers ? c.accent : c.subtext}
+                              />
+                              <Text style={{ fontWeight: '700', color: c.text, fontSize: 12 }}>
+                                + Add Joint Buyers (2nd / 3rd Name)
+                              </Text>
+                            </TouchableOpacity>
+
+                            {bShowJointBuyers && (
+                              <View style={styles.formRow}>
+                                <View style={{ flex: 1 }}>
+                                  <Field label="2nd Buyer Name">
+                                    <TextInput
+                                      value={bBuyer2Name}
+                                      onChangeText={setBBuyer2Name}
+                                      placeholder="Optional 2nd buyer"
+                                    />
+                                  </Field>
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Field label="3rd Buyer Name">
+                                    <TextInput
+                                      value={bBuyer3Name}
+                                      onChangeText={setBBuyer3Name}
+                                      placeholder="Optional 3rd buyer"
+                                    />
+                                  </Field>
+                                </View>
+                              </View>
+                            )}
+
+                            <Field label="Unit Selection / Ref">
+                              <UnitDropdownInput
+                                units={inventory}
+                                value={bUnit}
+                                onChangeText={setBUnit}
+                                onSelectUnit={(unit) => {
+                                  setBUnit(unit.unitNo);
+                                  if (unit.saleDeedAmount > 0) {
+                                    setBAmount(String(unit.saleDeedAmount));
+                                    if (!bToken) {
+                                      setBToken(String(Math.round(unit.saleDeedAmount * 0.1)));
+                                    }
+                                  }
+                                }}
+                              />
+                            </Field>
+
+                            <View style={styles.formRow}>
+                              <View style={{ flex: 1 }}>
+                                <Field label="Total Deal Amount (₹)">
                                   <TextInput value={bAmount} onChangeText={setBAmount} placeholder="0" keyboardType="numeric" />
                                 </Field>
                               </View>
                               <View style={{ flex: 1 }}>
-                                <Field label="Token (₹)">
+                                <Field label="Token / Advance (₹)">
                                   <TextInput value={bToken} onChangeText={setBToken} placeholder="0" keyboardType="numeric" />
                                 </Field>
                               </View>
                             </View>
-                            <Button title="Create booking" onPress={createBooking} disabled={!!mobileError(bPhone)} loading={formBusy} icon="checkmark" />
+
+                            {Number(bToken) > 0 && (
+                              <View style={{ gap: 10, padding: 10, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: c.accent }}>
+                                  Token Payment Details
+                                </Text>
+                                <View style={styles.formRow}>
+                                  <View style={{ flex: 1 }}>
+                                    <Field label="Payment Date">
+                                      <TextInput
+                                        value={bPayDate}
+                                        onChangeText={setBPayDate}
+                                        placeholder="DD-MM-YYYY"
+                                      />
+                                    </Field>
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <Field label="Cheque / Ref No.">
+                                      <TextInput
+                                        value={bPayRef}
+                                        onChangeText={setBPayRef}
+                                        placeholder="Cheque / UTR No."
+                                      />
+                                    </Field>
+                                  </View>
+                                </View>
+                                <Field label="Bank Name">
+                                  <BankDropdownInput value={bPayBank} onChange={setBPayBank} />
+                                </Field>
+                                <Field label="Payment Note">
+                                  <TextInput
+                                    value={bPayNote}
+                                    onChangeText={setBPayNote}
+                                    placeholder="Booking token"
+                                  />
+                                </Field>
+                              </View>
+                            )}
+
+                            <Field label="Referred by Broker">
+                              <BrokerDropdownInput
+                                brokers={brokers}
+                                brokerId={bBrokerId}
+                                brokerName={bBrokerName}
+                                onSelect={(id, name) => {
+                                  setBBrokerId(id);
+                                  setBBrokerName(name);
+                                }}
+                              />
+                            </Field>
+
+                            <Field label="Notes / Remarks">
+                              <TextInput
+                                value={bNotes}
+                                onChangeText={setBNotes}
+                                placeholder="Payment plan, loan info, or special terms"
+                              />
+                            </Field>
+
+                            <Button
+                              title={convertingLeadId ? 'Confirm & Convert to Booking' : 'Create booking'}
+                              onPress={createBooking}
+                              disabled={!!mobileError(bPhone) || !!panError(bPan)}
+                              loading={formBusy}
+                              icon="checkmark"
+                            />
                           </Card>
                         ) : null}</View>
                     }
@@ -1313,6 +1570,16 @@ export default function SalesScreen(): React.ReactElement {
                                 onPress={() => openEditCustomerModal(item)}
                                 style={{ flex: 1 }}
                               />
+                              {item.inquiryStage !== 'Converted' && (
+                                <Button
+                                  title="Convert to Booking"
+                                  small
+                                  variant="primary"
+                                  icon="arrow-forward-circle-outline"
+                                  onPress={() => convertLeadToBooking(item)}
+                                  style={{ flex: 1.4 }}
+                                />
+                              )}
                               <TouchableOpacity onPress={() => deleteCustomer(item)} style={styles.trash}>
                                 <Ionicons name="trash-outline" size={17} color={c.danger} />
                               </TouchableOpacity>
@@ -1361,26 +1628,30 @@ export default function SalesScreen(): React.ReactElement {
               </Text>
 
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 12, marginTop: 14 }}>
-                <Field label="Full Name / 1st Buyer Name *">
+                <Field label={contactBooking ? 'Full Name / 1st Buyer Name *' : 'Full Name *'}>
                   <TextInput value={cName} onChangeText={setCName} placeholder="e.g. Ramesh Govindbhai Patel" />
                 </Field>
 
-                <Field label="Name in Gujarati / પૂરું નામ ગુજરાતીમાં">
-                  <TextInput value={cNameGujarati} onChangeText={setCNameGujarati} placeholder="દા.ત. રમેશભાઈ ગોવિંદભાઈ પટેલ" />
-                </Field>
+                {contactBooking && (
+                  <>
+                    <Field label="Name in Gujarati / પૂરું નામ ગુજરાતીમાં">
+                      <TextInput value={cNameGujarati} onChangeText={setCNameGujarati} placeholder="દા.ત. રમેશભાઈ ગોવિંદભાઈ પટેલ" />
+                    </Field>
 
-                <Field label="Name in English (CAPITALS)">
-                  <TextInput
-                    value={cNameEnglish}
-                    onChangeText={text => setCNameEnglish(text.toUpperCase())}
-                    placeholder="e.g. RAMESHBHAI GOVINDBHAI PATEL"
-                    autoCapitalize="characters"
-                  />
-                </Field>
+                    <Field label="Name in English (CAPITALS)">
+                      <TextInput
+                        value={cNameEnglish}
+                        onChangeText={text => setCNameEnglish(text.toUpperCase())}
+                        placeholder="e.g. RAMESHBHAI GOVINDBHAI PATEL"
+                        autoCapitalize="characters"
+                      />
+                    </Field>
+                  </>
+                )}
 
                 <View style={styles.formRow}>
                   <View style={{ flex: 1 }}>
-                    <Field label="Phone Number" hint={mobileError(cPhone)}>
+                    <Field label="Phone Number *" hint={mobileError(cPhone)}>
                       <TextInput
                         value={cPhone}
                         onChangeText={setCPhone}
@@ -1390,61 +1661,79 @@ export default function SalesScreen(): React.ReactElement {
                     </Field>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Field label="Allotted Unit">
-                      <TextInput editable={!contactBooking} value={cUnit} onChangeText={setCUnit} placeholder="e.g. A-201" />
-                    </Field>
+                    {contactBooking ? (
+                      <Field label="Allotted Unit">
+                        <TextInput editable={false} value={cUnit} onChangeText={setCUnit} placeholder="e.g. A-201" />
+                      </Field>
+                    ) : (
+                      <Field label="Email">
+                        <TextInput
+                          value={cEmail}
+                          onChangeText={setCEmail}
+                          placeholder="name@email.com"
+                          keyboardType="email-address"
+                          autoCapitalize="none"
+                        />
+                      </Field>
+                    )}
                   </View>
                 </View>
 
-                <View style={styles.formRow}>
-                  <View style={{ flex: 1 }}>
-                    <Field label="Email">
+                {contactBooking && (
+                  <>
+                    <View style={styles.formRow}>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Email">
+                          <TextInput
+                            value={cEmail}
+                            onChangeText={setCEmail}
+                            placeholder="name@email.com"
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                          />
+                        </Field>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Field label="PAN Card No." hint={panError(cPan)}>
+                          <TextInput
+                            value={cPan}
+                            onChangeText={text => setCPan(text.toUpperCase())}
+                            placeholder="ABCDE1234F"
+                            autoCapitalize="characters"
+                          />
+                        </Field>
+                      </View>
+                    </View>
+
+                    <View style={styles.formRow}>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Age (Years)">
+                          <AgeDropdownInput value={cAge} onChange={setCAge} placeholder="૪૦" />
+                        </Field>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Occupation / Trade">
+                          <OccupationInput value={cOccupation} onChange={setCOccupation} />
+                        </Field>
+                      </View>
+                    </View>
+
+                    <Field label="Religion / ધર્મ">
+                      <ReligionDropdownInput value={cReligion} onChange={setCReligion} />
+                    </Field>
+
+                    <Field label="Residential Address">
                       <TextInput
-                        value={cEmail}
-                        onChangeText={setCEmail}
-                        placeholder="name@email.com"
-                        keyboardType="email-address"
-                        autoCapitalize="none"
+                        value={cAddress}
+                        onChangeText={setCAddress}
+                        placeholder="અમદાવાદ, ગુજરાત"
                       />
                     </Field>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Field label="PAN Card No." hint={panError(cPan)}>
-                      <TextInput
-                        value={cPan}
-                        onChangeText={text => setCPan(text.toUpperCase())}
-                        placeholder="ABCDE1234F"
-                        autoCapitalize="characters"
-                      />
-                    </Field>
-                  </View>
-                </View>
+                  </>
+                )}
 
-                <View style={styles.formRow}>
-                  <View style={{ flex: 1 }}>
-                    <Field label="Age (Years)">
-                      <AgeDropdownInput value={cAge} onChange={setCAge} placeholder="૪૦" />
-                    </Field>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Field label="Occupation / Trade">
-                      <OccupationInput value={cOccupation} onChange={setCOccupation} />
-                    </Field>
-                  </View>
-                </View>
-
-                <Field label="Religion / ધર્મ">
-                  <ReligionDropdownInput value={cReligion} onChange={setCReligion} />
-                </Field>
-
-                <Field label="Residential Address">
-                  <TextInput
-                    value={cAddress}
-                    onChangeText={setCAddress}
-                    placeholder="અમદાવાદ, ગુજરાત"
-                  />
-                </Field>
-
+                {contactBooking && (
+                  <>
                 {/* Joint Buyer 2 Toggle & Details */}
                 <TouchableOpacity
                   style={{
@@ -1714,53 +2003,23 @@ export default function SalesScreen(): React.ReactElement {
                     </View>
                   </View>
                 )}
+                  </>
+                )}
 
                 {!contactBooking && <>
                   <Field label="Referred by Broker">
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                      <TouchableOpacity
-                        style={[styles.modeChip, !cBrokerId && !cBrokerName && styles.modeChipActive]}
-                        onPress={() => {
-                          setCBrokerId('');
-                          setCBrokerName('');
-                        }}
-                      >
-                        <Text style={[styles.modeText, !cBrokerId && !cBrokerName && styles.modeTextActive]}>
-                          Direct (No Broker)
-                        </Text>
-                      </TouchableOpacity>
-                      {brokers.map((b) => {
-                        const isSel = cBrokerId === b.id || cBrokerName.toLowerCase() === b.name.toLowerCase();
-                        return (
-                          <TouchableOpacity
-                            key={b.id}
-                            style={[styles.modeChip, isSel && styles.modeChipActive]}
-                            onPress={() => {
-                              setCBrokerId(b.id);
-                              setCBrokerName(b.name);
-                              setSource('Broker');
-                              setSourceDetail(b.name);
-                            }}
-                          >
-                            <Text style={[styles.modeText, isSel && styles.modeTextActive]}>
-                              🤝 {b.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                    <TextInput
-                      value={cBrokerName}
-                      onChangeText={(text) => {
-                        setCBrokerName(text);
-                        const match = brokers.find((b) => b.name.toLowerCase() === text.trim().toLowerCase());
-                        setCBrokerId(match ? match.id : '');
-                        if (text.trim()) {
+                    <BrokerDropdownInput
+                      brokers={brokers}
+                      brokerId={cBrokerId}
+                      brokerName={cBrokerName}
+                      onSelect={(id, name) => {
+                        setCBrokerId(id);
+                        setCBrokerName(name);
+                        if (name.trim()) {
                           setSource('Broker');
-                          setSourceDetail(text.trim());
+                          setSourceDetail(name.trim());
                         }
                       }}
-                      placeholder="Or type custom broker name..."
                     />
                   </Field>
 

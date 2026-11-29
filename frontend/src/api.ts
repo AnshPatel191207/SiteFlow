@@ -9,6 +9,7 @@ import {
   FlatShopImportRow,
   FlatShopInventory,
   Invoice,
+  JointBuyer,
   Material,
   Payment,
   PaymentMode,
@@ -218,6 +219,8 @@ export const api = {
       amount: number;
       tokenAmount: number;
       status: BookingStatus;
+      jointBuyers?: JointBuyer[];
+      skipTokenRecord?: boolean;
     },
   ) => request<{ booking: Booking }>(`/sites/${siteId}/bookings`, { method: 'POST', body }),
   updateBooking: (id: string, body: Partial<Booking>) =>

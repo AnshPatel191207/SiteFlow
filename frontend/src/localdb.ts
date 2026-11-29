@@ -14,7 +14,6 @@ import {
   FlatShopImportRow,
   FlatShopInventory,
   Invoice,
-  LineItem,
   Material,
   Payment,
   PaymentMode,
@@ -23,11 +22,10 @@ import {
   Site,
   SiteStatus,
   StockTx,
-  StockTxType,
   User,
   Worker,
 } from './types';
-import { amountInWords, daysAgoStr, round2, todayStr } from './format';
+import { amountInWords, round2, todayStr } from './format';
 import santoraInventoryData from './data/santoraInventory.json';
 
 const STORAGE_KEY = 'siteflow.db.v1';
@@ -120,20 +118,20 @@ function recordToken(database: DB, booking: Omit<Booking, 'collected'>) {
 }
 
 function seedOperations(database: DB, siteId: string) {
-    const date = todayStr();
-    const createdAt = new Date().toISOString();
-    for (const [name, trade, dailyWage] of [['Kiran Patel','Mason',850],['Nisha Shah','Electrician',950]] as const) {
-      const id = 'demo-worker-' + trade;
-      if (!database.workers.some(w => w.id === id)) database.workers.push({ id, siteId, name, trade, dailyWage, phone: '', active: true });
-      if (!database.attendance.some(a => a.workerId === id && a.date === date)) database.attendance.push({ id: id + date, workerId: id, siteId, date, status: 'present' });
-    }
-    if (!database.materials.some(m => m.id === 'demo-steel')) database.materials.push({ id: 'demo-steel', siteId, name: 'TMT steel bars', unit: 'kg', stockQty: 540, rate: 62, reorderLevel: 150 });
-    if (!database.progress.some(p => p.id === 'demo-slab')) database.progress.push({ id: 'demo-slab', siteId, date, createdAt, stage: 'Structure', percentComplete: 35, notes: 'Block A slab inspection completed.' });
-    if (!database.materials.some(m => m.id === 'demo-cement')) database.materials.push({ id: 'demo-cement', siteId, name: 'OPC cement', unit: 'bags', stockQty: 72, rate: 380, reorderLevel: 25 });
-    if (!database.documents.some(d => d.id === 'demo-handover')) {
-      const content = 'Site handover notes: Block A slab inspected. Cement delivery recorded.';
-      database.documents.push({ id: 'demo-handover', title: 'Site handover notes.txt', category: 'Other', siteId, mimeType: 'text/plain', size: content.length, base64: btoa(content), createdAt });
-    }
+  const date = todayStr();
+  const createdAt = new Date().toISOString();
+  for (const [name, trade, dailyWage] of [['Kiran Patel', 'Mason', 850], ['Nisha Shah', 'Electrician', 950]] as const) {
+    const id = 'demo-worker-' + trade;
+    if (!database.workers.some(w => w.id === id)) database.workers.push({ id, siteId, name, trade, dailyWage, phone: '', active: true });
+    if (!database.attendance.some(a => a.workerId === id && a.date === date)) database.attendance.push({ id: id + date, workerId: id, siteId, date, status: 'present' });
+  }
+  if (!database.materials.some(m => m.id === 'demo-steel')) database.materials.push({ id: 'demo-steel', siteId, name: 'TMT steel bars', unit: 'kg', stockQty: 540, rate: 62, reorderLevel: 150 });
+  if (!database.progress.some(p => p.id === 'demo-slab')) database.progress.push({ id: 'demo-slab', siteId, date, createdAt, stage: 'Structure', percentComplete: 35, notes: 'Block A slab inspection completed.' });
+  if (!database.materials.some(m => m.id === 'demo-cement')) database.materials.push({ id: 'demo-cement', siteId, name: 'OPC cement', unit: 'bags', stockQty: 72, rate: 380, reorderLevel: 25 });
+  if (!database.documents.some(d => d.id === 'demo-handover')) {
+    const content = 'Site handover notes: Block A slab inspected. Cement delivery recorded.';
+    database.documents.push({ id: 'demo-handover', title: 'Site handover notes.txt', category: 'Other', siteId, mimeType: 'text/plain', size: content.length, base64: btoa(content), createdAt });
+  }
 }
 
 async function loadDb(): Promise<DB> {
@@ -249,8 +247,10 @@ function linkBookingCustomer(database: DB, booking: Omit<Booking, 'collected'>) 
   if (!booking.buyerName) return;
   let customer = database.customers.find(candidate => isBookingContact(candidate, booking));
   if (!customer) {
-    customer = { id: 'cust-' + booking.id, siteId: booking.siteId, name: booking.buyerName,
-      phone: booking.buyerPhone, createdAt: booking.createdAt };
+    customer = {
+      id: 'cust-' + booking.id, siteId: booking.siteId, name: booking.buyerName,
+      phone: booking.buyerPhone, createdAt: booking.createdAt
+    };
     database.customers.push(customer);
   }
   booking.customerId = customer.id;
@@ -263,7 +263,7 @@ function syncUnitBookings(database: DB, unit: FlatShopInventory, previousRef: st
   const linked = new Set<string>();
   for (const booking of database.bookings) {
     if (booking.siteId !== unit.siteId || booking.status === 'cancelled' ||
-        booking.unitRef.trim().toLowerCase() !== previousRef.trim().toLowerCase()) continue;
+      booking.unitRef.trim().toLowerCase() !== previousRef.trim().toLowerCase()) continue;
     const customer = database.customers.find(candidate => isBookingContact(candidate, booking));
     if (customer && customer.unitRef === previousRef) customer.unitRef = unit.unitNo;
     booking.unitRef = unit.unitNo;
@@ -320,7 +320,7 @@ function bookingWithCollected(database: DB, booking: Omit<Booking, 'collected'>)
 }
 
 function progressHistory(database: DB, siteId: string) {
-  return database.progress.filter(entry => entry.siteId === siteId).reverse().sort((a,b) =>
+  return database.progress.filter(entry => entry.siteId === siteId).reverse().sort((a, b) =>
     b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
 
 }
@@ -335,7 +335,7 @@ function projectReport(db: DB, site: Site, month: string, fromDate?: string, toD
     if (value.length <= 10) return value;
     const date = new Date(value);
     if (isNaN(date.getTime())) return value.slice(0, 10);
-    return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
   };
   const within = (date: string) => {
     const d = reportDate(date);
@@ -349,92 +349,94 @@ function projectReport(db: DB, site: Site, month: string, fromDate?: string, toD
   const payments = db.payments.filter(p => p.siteId === site.id && within(p.date));
   const bookingName = (id: string) => db.bookings.find(b => b.id === id)?.buyerName || '—';
   const partners = db.brokers.filter(b => b.siteId === site.id);
-  const deals = partners.flatMap(b => b.leads.flatMap(l => l.deal && within(l.deal.date) ? [{name:b.name,lead:l.name,...l.deal}] : []));
-  const payouts = partners.flatMap(b => b.payouts.filter(p => within(p.date)).map(p => ({name:b.name,...p})));
+  const deals = partners.flatMap(b => b.leads.flatMap(l => l.deal && within(l.deal.date) ? [{ name: b.name, lead: l.name, ...l.deal }] : []));
+  const payouts = partners.flatMap(b => b.payouts.filter(p => within(p.date)).map(p => ({ name: b.name, ...p })));
   const inventory = db.flatShopInventory.filter(u => u.siteId === site.id);
   const periodLabel = fromDate && toDate ? `${fromDate} to ${toDate}` : month;
-  const report: MonthlyReport = { site:site.name, month: periodLabel, metrics:[
-    ['Bookings',String(bookings.length)],
-    ['Booked value',fmtMoney(bookings.filter(b=>b.status!=='cancelled').reduce((s,b)=>s+b.amount,0))],
-    ['Collections',fmtMoney(payments.filter(p=>!p.reversed).reduce((s,p)=>s+p.amount,0))],
-    ['Commission earned',fmtMoney(deals.reduce((s,d)=>s+commissionFor(d.amount,d.rate),0))],
-  ], sections:[] };
-  const section = (title:string, columns:string[], rows:string[][]) => report.sections.push({title,columns,rows});
-  section('Bookings', ['Date','Buyer','Unit','Status','Value'], bookings.map(b=>[reportDate(b.createdAt),b.buyerName,b.unitRef,b.status,fmtMoney(b.amount)]));
-  section('Payment history',['Date','Buyer','Method','Status','Amount'],payments.map(p=>[p.date,bookingName(p.bookingId),p.mode,p.reversed?'Reversed':'Received',fmtMoney(p.amount)]));
-  section('Invoices',['Date','Number','Buyer','Total'],db.invoices.filter(i=>i.siteId===site.id && within(i.date)).map(i=>[i.date,i.number,bookingName(i.bookingId),fmtMoney(i.total)]));
-  section('New customers',['Date','Customer','Unit'],db.customers.filter(c=>c.siteId===site.id && within(c.createdAt)).map(c=>[reportDate(c.createdAt),c.name,c.unitRef || '—']));
-  section('Broker performance',['Broker','Leads added','Deals won','Commission earned','Commission paid'],partners.map(b => {
+  const report: MonthlyReport = {
+    site: site.name, month: periodLabel, metrics: [
+      ['Bookings', String(bookings.length)],
+      ['Booked value', fmtMoney(bookings.filter(b => b.status !== 'cancelled').reduce((s, b) => s + b.amount, 0))],
+      ['Collections', fmtMoney(payments.filter(p => !p.reversed).reduce((s, p) => s + p.amount, 0))],
+      ['Commission earned', fmtMoney(deals.reduce((s, d) => s + commissionFor(d.amount, d.rate), 0))],
+    ], sections: []
+  };
+  const section = (title: string, columns: string[], rows: string[][]) => report.sections.push({ title, columns, rows });
+  section('Bookings', ['Date', 'Buyer', 'Unit', 'Status', 'Value'], bookings.map(b => [reportDate(b.createdAt), b.buyerName, b.unitRef, b.status, fmtMoney(b.amount)]));
+  section('Payment history', ['Date', 'Buyer', 'Method', 'Status', 'Amount'], payments.map(p => [p.date, bookingName(p.bookingId), p.mode, p.reversed ? 'Reversed' : 'Received', fmtMoney(p.amount)]));
+  section('Invoices', ['Date', 'Number', 'Buyer', 'Total'], db.invoices.filter(i => i.siteId === site.id && within(i.date)).map(i => [i.date, i.number, bookingName(i.bookingId), fmtMoney(i.total)]));
+  section('New customers', ['Date', 'Customer', 'Unit'], db.customers.filter(c => c.siteId === site.id && within(c.createdAt)).map(c => [reportDate(c.createdAt), c.name, c.unitRef || '—']));
+  section('Broker performance', ['Broker', 'Leads added', 'Deals won', 'Commission earned', 'Commission paid'], partners.map(b => {
     const wins = b.leads.flatMap(l => l.deal && within(l.deal.date) ? [l.deal] : []);
-    const paid = b.payouts.filter(p => within(p.date)).reduce((sum,p) => sum+p.amount,0);
+    const paid = b.payouts.filter(p => within(p.date)).reduce((sum, p) => sum + p.amount, 0);
     return [b.name, String(b.leads.filter(l => within(l.date)).length), String(wins.length),
-      fmtMoney(wins.reduce((sum,d) => sum+commissionFor(d.amount,d.rate),0)), fmtMoney(paid)];
+    fmtMoney(wins.reduce((sum, d) => sum + commissionFor(d.amount, d.rate), 0)), fmtMoney(paid)];
   }));
-  section('Broker leads',['Date','Broker','Prospect','Current stage'],partners.flatMap(b=>b.leads.filter(l=>within(l.date)).map(l=>[l.date,b.name,l.name,l.stage])));
-  section('Broker deals',['Date','Broker','Unit','Deal value','Commission'],deals.map(d=>[d.date,d.name,d.unit,fmtMoney(d.amount),fmtMoney(commissionFor(d.amount,d.rate))]));
-  section('Commission payments',['Date','Broker','Reference','Paid'],payouts.map(p=>[p.date,p.name,p.reference,fmtMoney(p.amount)]));
-  section('Progress history',['Date','Stage','Complete','Notes'],progressHistory(db,site.id).filter(p=>within(p.date)).map(p=>[p.date,p.stage,p.percentComplete+'%',p.notes]));
-  section('Attendance',['Date','Worker','Status'],db.attendance.filter(a=>a.siteId===site.id && within(a.date)).map(a=>[a.date,db.workers.find(w=>w.id===a.workerId)?.name || '—',a.status]));
-  section('Stock movements',['Date','Material','Movement','Quantity'],db.stockTx.filter(t=>t.siteId===site.id && within(t.createdAt)).map(t=>[reportDate(t.createdAt),db.materials.find(m=>m.id===t.materialId)?.name || t.materialName || 'Removed material',t.type,String(t.qty)]));
-  section('Uploaded files',['Date','File','Category'],db.documents.filter(d=>d.siteId===site.id && within(d.createdAt)).map(d=>[reportDate(d.createdAt),d.title,d.category]));
-  section('Inventory · current snapshot',['Status','Units'],['available','booked','registered','blocked'].map(status=>[status,String(inventory.filter(u=>u.status===status).length)]));
-  section('Materials · current snapshot',['Material','On hand','Unit'],db.materials.filter(m=>m.siteId===site.id).map(m=>[m.name,String(m.stockQty),m.unit]));
-  section('Workforce · current snapshot',['Worker','Trade','Status'],db.workers.filter(w=>w.siteId===site.id).map(w=>[w.name,w.trade,w.active?'Active':'Inactive']));
+  section('Broker leads', ['Date', 'Broker', 'Prospect', 'Current stage'], partners.flatMap(b => b.leads.filter(l => within(l.date)).map(l => [l.date, b.name, l.name, l.stage])));
+  section('Broker deals', ['Date', 'Broker', 'Unit', 'Deal value', 'Commission'], deals.map(d => [d.date, d.name, d.unit, fmtMoney(d.amount), fmtMoney(commissionFor(d.amount, d.rate))]));
+  section('Commission payments', ['Date', 'Broker', 'Reference', 'Paid'], payouts.map(p => [p.date, p.name, p.reference, fmtMoney(p.amount)]));
+  section('Progress history', ['Date', 'Stage', 'Complete', 'Notes'], progressHistory(db, site.id).filter(p => within(p.date)).map(p => [p.date, p.stage, p.percentComplete + '%', p.notes]));
+  section('Attendance', ['Date', 'Worker', 'Status'], db.attendance.filter(a => a.siteId === site.id && within(a.date)).map(a => [a.date, db.workers.find(w => w.id === a.workerId)?.name || '—', a.status]));
+  section('Stock movements', ['Date', 'Material', 'Movement', 'Quantity'], db.stockTx.filter(t => t.siteId === site.id && within(t.createdAt)).map(t => [reportDate(t.createdAt), db.materials.find(m => m.id === t.materialId)?.name || t.materialName || 'Removed material', t.type, String(t.qty)]));
+  section('Uploaded files', ['Date', 'File', 'Category'], db.documents.filter(d => d.siteId === site.id && within(d.createdAt)).map(d => [reportDate(d.createdAt), d.title, d.category]));
+  section('Inventory · current snapshot', ['Status', 'Units'], ['available', 'booked', 'registered', 'blocked'].map(status => [status, String(inventory.filter(u => u.status === status).length)]));
+  section('Materials · current snapshot', ['Material', 'On hand', 'Unit'], db.materials.filter(m => m.siteId === site.id).map(m => [m.name, String(m.stockQty), m.unit]));
+  section('Workforce · current snapshot', ['Worker', 'Trade', 'Status'], db.workers.filter(w => w.siteId === site.id).map(w => [w.name, w.trade, w.active ? 'Active' : 'Inactive']));
   return report;
 }
 
 function overviewForSite(database: DB, siteId: string): {
-    progress: { percentComplete: number; stage: string; date: string } | null;
-    workers: number;
-    attendanceToday: { present: number; half: number; marked: number };
-    movements: StockTx[];
-    bookings: { count: number; value: number };
-    collected: number;
-    outstanding: number;
-    recentBookings: Booking[];
-    recentPayments: Payment[];
-    lowStock: Material[];
-  } {
-    const today = todayStr();
-    const siteBookings = database.bookings.filter((booking) => booking.siteId === siteId);
-    const sitePayments = database.payments.filter((payment) => payment.siteId === siteId);
-    const siteMaterials = database.materials.filter((material) => material.siteId === siteId);
-    const collected = round2(sitePayments.reduce((total, payment) => total + (payment.reversed ? 0 : payment.amount), 0));
-    const value = round2(siteBookings.reduce((total, booking) => total + booking.amount, 0));
-    const progress = progressHistory(database, siteId)[0];
-    const attendance = database.attendance.filter(
-      (record) => record.siteId === siteId && record.date === today,
-    );
-    const movements = database.stockTx
-      .filter((transaction) => transaction.siteId === siteId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 8)
-      .map((transaction) => {
-        const material = database.materials.find((candidate) => candidate.id === transaction.materialId);
-        return { ...transaction, materialName: transaction.materialName ?? material?.name, unit: transaction.unit ?? material?.unit };
-      });
+  progress: { percentComplete: number; stage: string; date: string } | null;
+  workers: number;
+  attendanceToday: { present: number; half: number; marked: number };
+  movements: StockTx[];
+  bookings: { count: number; value: number };
+  collected: number;
+  outstanding: number;
+  recentBookings: Booking[];
+  recentPayments: Payment[];
+  lowStock: Material[];
+} {
+  const today = todayStr();
+  const siteBookings = database.bookings.filter((booking) => booking.siteId === siteId);
+  const sitePayments = database.payments.filter((payment) => payment.siteId === siteId);
+  const siteMaterials = database.materials.filter((material) => material.siteId === siteId);
+  const collected = round2(sitePayments.reduce((total, payment) => total + (payment.reversed ? 0 : payment.amount), 0));
+  const value = round2(siteBookings.reduce((total, booking) => total + booking.amount, 0));
+  const progress = progressHistory(database, siteId)[0];
+  const attendance = database.attendance.filter(
+    (record) => record.siteId === siteId && record.date === today,
+  );
+  const movements = database.stockTx
+    .filter((transaction) => transaction.siteId === siteId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 8)
+    .map((transaction) => {
+      const material = database.materials.find((candidate) => candidate.id === transaction.materialId);
+      return { ...transaction, materialName: transaction.materialName ?? material?.name, unit: transaction.unit ?? material?.unit };
+    });
 
-    return {
-      progress: progress
-        ? { percentComplete: progress.percentComplete, stage: progress.stage, date: progress.date }
-        : null,
-      workers: database.workers.filter((worker) => worker.siteId === siteId && worker.active).length,
-      attendanceToday: {
-        present: attendance.filter((record) => record.status === 'present').length,
-        half: attendance.filter((record) => record.status === 'half_day').length,
-        marked: attendance.length,
-      },
-      movements,
-      bookings: { count: siteBookings.length, value },
-      collected,
-      outstanding: round2(value - collected),
-      recentBookings: siteBookings
-        .map((booking) => bookingWithCollected(database, booking))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, 5),
-      recentPayments: sitePayments.filter(p => !p.reversed && !p.receiptDeleted).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5),
-      lowStock: siteMaterials.filter((material) => material.stockQty <= material.reorderLevel),
-    };
+  return {
+    progress: progress
+      ? { percentComplete: progress.percentComplete, stage: progress.stage, date: progress.date }
+      : null,
+    workers: database.workers.filter((worker) => worker.siteId === siteId && worker.active).length,
+    attendanceToday: {
+      present: attendance.filter((record) => record.status === 'present').length,
+      half: attendance.filter((record) => record.status === 'half_day').length,
+      marked: attendance.length,
+    },
+    movements,
+    bookings: { count: siteBookings.length, value },
+    collected,
+    outstanding: round2(value - collected),
+    recentBookings: siteBookings
+      .map((booking) => bookingWithCollected(database, booking))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 5),
+    recentPayments: sitePayments.filter(p => !p.reversed && !p.receiptDeleted).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5),
+    lowStock: siteMaterials.filter((material) => material.stockQty <= material.reorderLevel),
+  };
 }
 
 export async function dispatch(input: {
@@ -757,11 +759,12 @@ export async function dispatch(input: {
       amount: Number(body.amount) || 0,
       tokenAmount: Number(body.tokenAmount) || 0,
       status: (body.status as BookingStatus) || 'booked',
+      jointBuyers: Array.isArray(body.jointBuyers) ? (body.jointBuyers as Booking['jointBuyers']) : undefined,
       createdBy: user.id,
       createdAt: new Date().toISOString(),
     };
     database.bookings.push(newBooking);
-    recordToken(database, newBooking);
+    if (!body.skipTokenRecord) recordToken(database, newBooking);
 
     // Sync unit status in inventory
     if (unitRef) {
@@ -987,13 +990,13 @@ export async function dispatch(input: {
   const customerIdMatch = input.path.match(/^\/(?:sites\/[^/]+\/)?customers\/([^/]+)$/);
   if ((customerIdMatch || contactPath) && (input.method === 'PATCH' || input.method === 'PUT' || input.method === 'POST')) {
     userFromToken(database, input.token);
-    if (contactPath && !contactBooking) throw new ApiError(404,'Booking not found');
-    let customer = customerIdMatch ? database.customers.find(c=>c.id===customerIdMatch[1]) : undefined;
+    if (contactPath && !contactBooking) throw new ApiError(404, 'Booking not found');
+    let customer = customerIdMatch ? database.customers.find(c => c.id === customerIdMatch[1]) : undefined;
     if (contactBooking) {
       customer = linkBookingCustomer(database, contactBooking);
-      contactBooking.buyerName=String(body.name).trim();
+      contactBooking.buyerName = String(body.name).trim();
       if ((body as any).nameEnglish !== undefined) contactBooking.buyerNameEnglish = String((body as any).nameEnglish).trim();
-      contactBooking.buyerPhone=String(body.phone || '').trim();
+      contactBooking.buyerPhone = String(body.phone || '').trim();
       if ((body as any).jointBuyers !== undefined) contactBooking.jointBuyers = (body as any).jointBuyers;
       if ((body as any).unitRef !== undefined) contactBooking.unitRef = String((body as any).unitRef).trim();
       if ((body as any).panProof !== undefined) contactBooking.panProof = (body as any).panProof;
@@ -1023,10 +1026,10 @@ export async function dispatch(input: {
     if ((body as any).proofs !== undefined) customer.proofs = (body as any).proofs;
     if ((body as any).agreementNo !== undefined) (customer as any).agreementNo = String((body as any).agreementNo).trim();
     if ((body as any).agreementDate !== undefined) (customer as any).agreementDate = String((body as any).agreementDate).trim();
-    for (const key of ['inquirySource','sourceDetail','interest','inquiryStage'] as const) {
-      if (body[key] !== undefined) customer[key]=String(body[key]).trim();
+    for (const key of ['inquirySource', 'sourceDetail', 'interest', 'inquiryStage'] as const) {
+      if (body[key] !== undefined) customer[key] = String(body[key]).trim();
     }
-    if (body.budget !== undefined) customer.budget=Number(body.budget)||0;
+    if (body.budget !== undefined) customer.budget = Number(body.budget) || 0;
     customer.updatedAt = new Date().toISOString();
     await saveDb();
     return { customer, booking: contactBooking ? bookingWithCollected(database, contactBooking) : undefined };
@@ -1048,59 +1051,59 @@ export async function dispatch(input: {
     userFromToken(database, input.token);
     const siteId = partnerRoute[1] || database.sites[0]?.id;
     const site = database.sites.find(s => s.id === siteId) || database.sites[0];
-    if (!site) throw new ApiError(404,'Site not found');
+    if (!site) throw new ApiError(404, 'Site not found');
     if (partnerRoute[2] === 'monthly-report' && input.method === 'GET') {
       const fromDate = input.query?.fromDate || '';
       const toDate = input.query?.toDate || '';
       const month = input.query?.month || todayStr().slice(0, 7);
       return projectReport(database, site, month, fromDate, toDate);
     }
-    const brokers = database.brokers.filter(b=>b.siteId===site.id);
-    if (input.method === 'GET') return {brokers};
-    if (partnerRoute[2] !== 'brokers' || input.method !== 'POST') throw new ApiError(405,'Unsupported action');
+    const brokers = database.brokers.filter(b => b.siteId === site.id);
+    if (input.method === 'GET') return { brokers };
+    if (partnerRoute[2] !== 'brokers' || input.method !== 'POST') throw new ApiError(405, 'Unsupported action');
     const action = body as BrokerAction;
-    const broker = brokers.find(b=>b.id===action.brokerId);
-    if (!broker && !(action.kind==='profile' && !action.brokerId)) throw new ApiError(404,'Broker not found');
+    const broker = brokers.find(b => b.id === action.brokerId);
+    if (!broker && !(action.kind === 'profile' && !action.brokerId)) throw new ApiError(404, 'Broker not found');
     const date = todayStr();
-    if (action.kind==='profile') {
-      if (!action.name.trim() || mobileError(action.phone) || !Number.isFinite(action.rate) || action.rate<0 || action.rate>100) throw new ApiError(400,'Check the name, mobile number and commission rate (0–100%).');
-      const profile = {name:action.name.trim(),firm:action.firm.trim(),phone:action.phone.trim(),rate:action.rate};
-      if (broker) Object.assign(broker,profile);
-      else database.brokers.push({id:newId(),siteId:site.id,...profile,active:true,leads:[],payouts:[]});
+    if (action.kind === 'profile') {
+      if (!action.name.trim() || mobileError(action.phone) || !Number.isFinite(action.rate) || action.rate < 0 || action.rate > 100) throw new ApiError(400, 'Check the name, mobile number and commission rate (0–100%).');
+      const profile = { name: action.name.trim(), firm: action.firm.trim(), phone: action.phone.trim(), rate: action.rate };
+      if (broker) Object.assign(broker, profile);
+      else database.brokers.push({ id: newId(), siteId: site.id, ...profile, active: true, leads: [], payouts: [] });
     } else if (broker) {
-      if (action.kind==='deleteBroker') database.brokers = database.brokers.filter(b => b.id !== broker.id);
-      else if (action.kind==='deletePayout') broker.payouts = broker.payouts.filter(p => p.id !== action.payoutId);
-      else if (action.kind==='deleteLead' || action.kind==='unlinkDeal') {
+      if (action.kind === 'deleteBroker') database.brokers = database.brokers.filter(b => b.id !== broker.id);
+      else if (action.kind === 'deletePayout') broker.payouts = broker.payouts.filter(p => p.id !== action.payoutId);
+      else if (action.kind === 'deleteLead' || action.kind === 'unlinkDeal') {
         const lead = broker.leads.find(l => l.id === action.leadId);
-        if (!lead) throw new ApiError(404,'Lead not found.');
-        if (lead.deal && brokerTotals(broker).due < commissionFor(lead.deal.amount,lead.deal.rate)) throw new ApiError(400,'Removing this deal would leave payouts above earned commission. Review the payout records first.');
-        if (action.kind==='deleteLead') broker.leads = broker.leads.filter(l => l !== lead);
-        else { delete lead.deal; lead.stage='New'; }
+        if (!lead) throw new ApiError(404, 'Lead not found.');
+        if (lead.deal && brokerTotals(broker).due < commissionFor(lead.deal.amount, lead.deal.rate)) throw new ApiError(400, 'Removing this deal would leave payouts above earned commission. Review the payout records first.');
+        if (action.kind === 'deleteLead') broker.leads = broker.leads.filter(l => l !== lead);
+        else { delete lead.deal; lead.stage = 'New'; }
       }
-      else if (action.kind==='toggle') broker.active=!broker.active;
-      else if (action.kind==='pay') {
-        if (!Number.isFinite(action.amount) || action.amount<=0 || round2(action.amount)!==action.amount || action.amount>brokerTotals(broker).due) throw new ApiError(400,'Enter an amount within the unpaid commission balance.');
-        broker.payouts.push({id:newId(),date,amount:action.amount,reference:action.reference.trim()});
-      } else if (!broker.active) throw new ApiError(400,'Activate this broker to manage leads.');
-      else if (action.kind==='lead') {
-        if (!action.name.trim() || mobileError(action.phone)) throw new ApiError(400,'Check the lead name and mobile number.');
-        broker.leads.push({id:newId(),date,name:action.name.trim(),phone:action.phone.trim(),interest:action.interest.trim(),stage:'New'});
+      else if (action.kind === 'toggle') broker.active = !broker.active;
+      else if (action.kind === 'pay') {
+        if (!Number.isFinite(action.amount) || action.amount <= 0 || round2(action.amount) !== action.amount || action.amount > brokerTotals(broker).due) throw new ApiError(400, 'Enter an amount within the unpaid commission balance.');
+        broker.payouts.push({ id: newId(), date, amount: action.amount, reference: action.reference.trim() });
+      } else if (!broker.active) throw new ApiError(400, 'Activate this broker to manage leads.');
+      else if (action.kind === 'lead') {
+        if (!action.name.trim() || mobileError(action.phone)) throw new ApiError(400, 'Check the lead name and mobile number.');
+        broker.leads.push({ id: newId(), date, name: action.name.trim(), phone: action.phone.trim(), interest: action.interest.trim(), stage: 'New' });
       } else {
-        const lead=broker.leads.find(l=>l.id===action.leadId);
-        if (!lead || lead.deal) throw new ApiError(400,'This lead cannot be changed.');
-        if (action.kind==='stage') {
-          if (!['New','Visited','Lost'].includes(action.stage)) throw new ApiError(400,'Invalid lead stage.');
-          lead.stage=action.stage;
+        const lead = broker.leads.find(l => l.id === action.leadId);
+        if (!lead || lead.deal) throw new ApiError(400, 'This lead cannot be changed.');
+        if (action.kind === 'stage') {
+          if (!['New', 'Visited', 'Lost'].includes(action.stage)) throw new ApiError(400, 'Invalid lead stage.');
+          lead.stage = action.stage;
         }
-        else if (action.kind==='convert') {
-          const booking=database.bookings.find(b=>b.id===action.bookingId && b.siteId===site.id && b.status!=='cancelled');
-          if (!booking || brokers.some(b=>b.leads.some(l=>l.deal?.bookingId===booking.id))) throw new ApiError(400,'Choose an active booking that has not been attributed to a broker.');
-          lead.deal={date,bookingId:booking.id,unit:booking.unitRef,amount:booking.amount,rate:broker.rate,commission:commissionFor(booking.amount,broker.rate)};
-          lead.stage='Won';
+        else if (action.kind === 'convert') {
+          const booking = database.bookings.find(b => b.id === action.bookingId && b.siteId === site.id && b.status !== 'cancelled');
+          if (!booking || brokers.some(b => b.leads.some(l => l.deal?.bookingId === booking.id))) throw new ApiError(400, 'Choose an active booking that has not been attributed to a broker.');
+          lead.deal = { date, bookingId: booking.id, unit: booking.unitRef, amount: booking.amount, rate: broker.rate, commission: commissionFor(booking.amount, broker.rate) };
+          lead.stage = 'Won';
         }
       }
     }
-    return commit({brokers:database.brokers.filter(b=>b.siteId===site.id)});
+    return commit({ brokers: database.brokers.filter(b => b.siteId === site.id) });
   }
 
   if (input.path === '/workers' && input.method === 'POST') {
@@ -1127,7 +1130,7 @@ export async function dispatch(input: {
   const operation = input.path.match(/^\/sites\/([^/]+)\/(progress|attendance|attendance\/bulk|materials|documents)$/);
   if (operation && input.method === 'POST') {
     userFromToken(database, input.token);
-    const [,siteId,kind] = operation;
+    const [, siteId, kind] = operation;
     const id = newId();
     if (kind === 'progress') {
       const b = body as any;
@@ -1164,10 +1167,12 @@ export async function dispatch(input: {
     }
     if (kind === 'materials') {
       const material = { id, siteId, name: String(body.name), unit: String(body.unit), rate: Number(body.rate), stockQty: Number(body.stockQty), reorderLevel: Number(body.reorderLevel) };
-      if ([material.stockQty,material.rate,material.reorderLevel].some(n => !Number.isFinite(n) || n < 0)) throw new ApiError(400, 'Enter valid non-negative quantities and rate.');
+      if ([material.stockQty, material.rate, material.reorderLevel].some(n => !Number.isFinite(n) || n < 0)) throw new ApiError(400, 'Enter valid non-negative quantities and rate.');
       database.materials.push(material);
-      database.stockTx.push({ id: newId(), siteId, materialId: id, materialName: material.name, unit: material.unit,
-        type: 'inward', qty: material.stockQty, note: 'Opening stock / addition', createdAt });
+      database.stockTx.push({
+        id: newId(), siteId, materialId: id, materialName: material.name, unit: material.unit,
+        type: 'inward', qty: material.stockQty, note: 'Opening stock / addition', createdAt
+      });
       return commit({ material });
     }
     const document = { id, siteId, createdAt, title: String(body.title), category: String(body.category), mimeType: String(body.mimeType), size: Number(body.size) };
@@ -1188,7 +1193,7 @@ export async function dispatch(input: {
     if (materialPath[2] && input.method === 'POST') {
       const qty = Number(body.qty);
       const type = body.type as StockTx['type'];
-      if (!Number.isFinite(qty) || qty < 0 || !['issue','adjust','inward'].includes(type) || (type === 'issue' && qty > material.stockQty)) throw new ApiError(400, 'Invalid stock movement');
+      if (!Number.isFinite(qty) || qty < 0 || !['issue', 'adjust', 'inward'].includes(type) || (type === 'issue' && qty > material.stockQty)) throw new ApiError(400, 'Invalid stock movement');
       material.stockQty = type === 'adjust' ? qty : material.stockQty + (type === 'issue' ? -qty : qty);
       database.stockTx.push({ id: newId(), siteId: material.siteId, materialId: material.id, materialName: material.name, unit: material.unit, createdAt, qty, type, note: String(body.note || '') });
       return commit({ material });
@@ -1291,7 +1296,7 @@ export async function dispatch(input: {
     return {
       materials: database.materials.filter((material) => material.siteId === materialsMatch[1]),
       history: database.stockTx.filter(tx => tx.siteId === materialsMatch[1]).reverse()
-        .sort((a,b) => b.createdAt.localeCompare(a.createdAt)),
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     };
   }
 
