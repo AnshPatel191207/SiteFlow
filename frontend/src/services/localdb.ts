@@ -765,7 +765,26 @@ export async function dispatch(input: {
       createdAt: new Date().toISOString(),
     };
     database.bookings.push(newBooking);
-    if (!body.skipTokenRecord) recordToken(database, newBooking);
+    let createdPayment: Payment | undefined;
+    const tokenPayment = (body as any).tokenPayment as { date?: string; bankName?: string; refNo?: string; note?: string } | undefined;
+    if (tokenPayment && newBooking.tokenAmount > 0) {
+      createdPayment = {
+        receiptSerial: nextSerial(database),
+        id: `token-${newBooking.id}`,
+        siteId,
+        bookingId: newBooking.id,
+        amount: newBooking.tokenAmount,
+        mode: 'bank',
+        note: tokenPayment.note || 'Booking token',
+        date: tokenPayment.date || todayStr(),
+        bankName: tokenPayment.bankName || undefined,
+        refNo: tokenPayment.refNo || undefined,
+        createdAt: newBooking.createdAt,
+      };
+      database.payments.push(createdPayment);
+    } else if (!body.skipTokenRecord) {
+      recordToken(database, newBooking);
+    }
 
     // Sync unit status in inventory
     if (unitRef) {
@@ -778,9 +797,50 @@ export async function dispatch(input: {
       }
     }
 
-    linkBookingCustomer(database, newBooking);
+    let linkedCustomer: Customer | undefined;
+    const contact = (body as any).contact as
+      | { email?: string; pan?: string; address?: string; brokerId?: string; brokerName?: string; notes?: string; convertingLeadId?: string }
+      | undefined;
+    if (contact) {
+      database.customers = database.customers || [];
+      if (contact.convertingLeadId) {
+        linkedCustomer = database.customers.find((c) => c.id === contact.convertingLeadId);
+      }
+      if (!linkedCustomer) {
+        linkedCustomer = linkBookingCustomer(database, newBooking);
+      }
+      if (linkedCustomer) {
+        linkedCustomer.name = newBooking.buyerName;
+        linkedCustomer.phone = newBooking.buyerPhone;
+        if (unitRef) linkedCustomer.unitRef = unitRef;
+        if (contact.email !== undefined) linkedCustomer.email = String(contact.email).trim() || undefined;
+        if (contact.pan !== undefined) linkedCustomer.pan = String(contact.pan).trim().toUpperCase() || undefined;
+        if (contact.address !== undefined) linkedCustomer.address = String(contact.address).trim() || undefined;
+        if (contact.notes !== undefined) linkedCustomer.notes = String(contact.notes).trim() || undefined;
+        if (newBooking.jointBuyers) linkedCustomer.jointBuyers = newBooking.jointBuyers;
+        if (contact.brokerId !== undefined || contact.brokerName !== undefined) {
+          const nextId = String(contact.brokerId || '').trim();
+          const nextName = String(contact.brokerName || '').trim();
+          if (nextId !== (linkedCustomer.brokerId || '') || nextName !== (linkedCustomer.brokerName || '')) {
+            linkedCustomer.brokerAssignedAt = new Date().toISOString();
+          }
+          linkedCustomer.brokerId = nextId || undefined;
+          linkedCustomer.brokerName = nextName || undefined;
+        }
+        linkedCustomer.inquiryStage = 'Converted';
+        linkedCustomer.updatedAt = new Date().toISOString();
+        syncLocalCustomerBroker(database, siteId, linkedCustomer, newBooking);
+      }
+    } else {
+      linkedCustomer = linkBookingCustomer(database, newBooking);
+    }
+
     await saveDb();
-    return { booking: bookingWithCollected(database, newBooking) };
+    return {
+      booking: bookingWithCollected(database, newBooking),
+      ...(createdPayment ? { payment: createdPayment } : {}),
+      ...(linkedCustomer ? { customer: linkedCustomer } : {}),
+    };
   }
 
   const bookingIdMatch = input.path.match(/^\/bookings\/([^/]+)$/);

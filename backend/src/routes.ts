@@ -634,12 +634,13 @@ r.get('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office', 'ac
 r.post('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office'), async (req: Request, res: Response): Promise<void> => {
   try {
     const { siteId } = req.params;
+    const { tokenPayment, contact, skipTokenRecord: _skip, ...bookingFields } = req.body || {};
     const payload = {
-      ...req.body,
+      ...bookingFields,
       siteId,
       createdBy: new Types.ObjectId(req.user!.id),
     };
-    let booking;
+    let booking: any;
     try {
       booking = await Booking.create(payload);
     } catch (createErr: any) {
@@ -650,14 +651,91 @@ r.post('/sites/:siteId/bookings', requireAuth, requireRole('owner', 'office'), a
         throw createErr;
       }
     }
+
     // Mark inventory as booked
     if (booking.unitRef) {
       await FlatShopInventory.findOneAndUpdate(
         { siteId, unitNo: booking.unitRef },
-        { status: 'booked' }
+        { status: 'booked' },
       );
     }
-    res.status(201).json({ booking: toBookingDto(booking, 0) });
+
+    // Record initial token payment in the same request if tokenAmount > 0
+    let createdPayment: any = null;
+    const tokenVal = Number(booking.tokenAmount) || 0;
+    if (tokenVal > 0) {
+      const highestPayment = await Payment.findOne({ siteId, receiptSerial: { $exists: true } }).sort({ receiptSerial: -1 });
+      const receiptSerial = (highestPayment?.receiptSerial || 0) + 1;
+      createdPayment = await Payment.create({
+        siteId,
+        bookingId: booking._id,
+        amount: tokenVal,
+        mode: 'bank',
+        date: tokenPayment?.date || todayStr(),
+        bankName: tokenPayment?.bankName || undefined,
+        refNo: tokenPayment?.refNo || undefined,
+        note: tokenPayment?.note || 'Booking token',
+        receiptSerial,
+        createdBy: new Types.ObjectId(req.user!.id),
+      });
+    }
+
+    // Create/update linked customer and sync broker pipeline in the same request
+    let linkedCustomer: any = null;
+    if (contact && typeof contact === 'object') {
+      const cBrokerId = String(contact.brokerId || '').trim();
+      const cBrokerName = String(contact.brokerName || '').trim();
+      const hasBroker = Boolean(cBrokerId || cBrokerName);
+
+      if (contact.convertingLeadId) {
+        linkedCustomer = await Customer.findById(contact.convertingLeadId);
+      }
+      if (!linkedCustomer && booking.unitRef) {
+        linkedCustomer = await Customer.findOne({ siteId, unitRef: booking.unitRef });
+      }
+      if (!linkedCustomer && (booking.buyerPhone || booking.buyerName)) {
+        linkedCustomer = await Customer.findOne({
+          siteId,
+          $or: [
+            ...(booking.buyerPhone ? [{ phone: booking.buyerPhone }] : []),
+            ...(booking.buyerName ? [{ name: booking.buyerName }] : []),
+          ],
+        });
+      }
+      if (!linkedCustomer) {
+        linkedCustomer = new Customer({
+          siteId,
+          name: booking.buyerName,
+          phone: booking.buyerPhone || '',
+        });
+      }
+
+      linkedCustomer.name = booking.buyerName;
+      linkedCustomer.phone = booking.buyerPhone || '';
+      if (contact.email !== undefined) linkedCustomer.email = String(contact.email).trim();
+      if (contact.pan !== undefined) linkedCustomer.pan = String(contact.pan).trim().toUpperCase();
+      if (contact.address !== undefined) linkedCustomer.address = String(contact.address).trim();
+      if (booking.unitRef) linkedCustomer.unitRef = booking.unitRef;
+      if (contact.notes !== undefined) linkedCustomer.notes = String(contact.notes).trim();
+      if (bookingFields.jointBuyers !== undefined) linkedCustomer.jointBuyers = bookingFields.jointBuyers;
+      if (hasBroker) {
+        if (cBrokerId !== (linkedCustomer.brokerId || '') || cBrokerName !== (linkedCustomer.brokerName || '')) {
+          linkedCustomer.brokerAssignedAt = new Date().toISOString();
+        }
+        linkedCustomer.brokerId = cBrokerId;
+        linkedCustomer.brokerName = cBrokerName;
+      }
+      linkedCustomer.inquiryStage = 'Converted';
+      linkedCustomer.status = 'booked';
+      await linkedCustomer.save();
+      await syncCustomerBrokerToPipeline(siteId, linkedCustomer, booking);
+    }
+
+    res.status(201).json({
+      booking: toBookingDto(booking, createdPayment ? tokenVal : 0),
+      ...(createdPayment ? { payment: toPaymentDto(createdPayment) } : {}),
+      ...(linkedCustomer ? { customer: toCustomerDto(linkedCustomer) } : {}),
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -1137,7 +1215,16 @@ async function syncCustomerBrokerToPipeline(siteId: string, customer: any, booki
   await targetBroker.save();
 }
 
+const lastExpiryCheck = new Map<string, number>();
+const EXPIRY_CHECK_TTL_MS = 5 * 60 * 1000;
+
 async function expireOldLeadBrokers(siteId?: string): Promise<void> {
+  const key = siteId || '__all__';
+  const now = Date.now();
+  const last = lastExpiryCheck.get(key) || 0;
+  if (now - last < EXPIRY_CHECK_TTL_MS) return;
+  lastExpiryCheck.set(key, now);
+
   const oneMonthAgo = new Date();
   oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
   const query: any = {

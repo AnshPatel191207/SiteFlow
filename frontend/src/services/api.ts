@@ -222,8 +222,23 @@ export const api = {
       status: BookingStatus;
       jointBuyers?: JointBuyer[];
       skipTokenRecord?: boolean;
+      tokenPayment?: {
+        date?: string;
+        bankName?: string;
+        refNo?: string;
+        note?: string;
+      };
+      contact?: {
+        email?: string;
+        pan?: string;
+        address?: string;
+        brokerId?: string;
+        brokerName?: string;
+        notes?: string;
+        convertingLeadId?: string;
+      };
     },
-  ) => request<{ booking: Booking }>(`/sites/${siteId}/bookings`, { method: 'POST', body }),
+  ) => request<{ booking: Booking; payment?: Payment; customer?: Customer }>(`/sites/${siteId}/bookings`, { method: 'POST', body }),
   updateBooking: (id: string, body: Partial<Booking>) =>
     request<{ booking: Booking }>(`/bookings/${id}`, { method: 'PATCH', body }),
   deleteBooking: (id: string) => request<{ ok: boolean }>(`/bookings/${id}`, { method: 'DELETE' }),
@@ -260,7 +275,7 @@ export const api = {
     siteId: string,
     body: Omit<Customer, 'id' | 'createdAt' | 'updatedAt'>,
   ) => request<{ customer: Customer }>(`/sites/${siteId}/customers`, { method: 'POST', body }),
-  editBookingContact: (id: string, body: Partial<Customer>) => request(`/bookings/${id}/contact`, {method:'PATCH',body}),
+  editBookingContact: (id: string, body: Partial<Customer>) => request<{ booking: Booking; customer: Customer }>(`/bookings/${id}/contact`, {method:'PATCH',body}),
   updateCustomer: (id: string, body: Partial<Customer>) =>
     request<{ customer: Customer }>(`/customers/${id}`, { method: 'PATCH', body }),
   deleteCustomer: (id: string) => request<{ ok: boolean }>(`/customers/${id}`, { method: 'DELETE' }),

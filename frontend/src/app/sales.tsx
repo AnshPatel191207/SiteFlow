@@ -350,7 +350,17 @@ function SalesScreenContent(): React.ReactElement {
           setFormBusy(false);
           return;
         }
-        const { booking: created } = await api.createBooking(activeSiteId, {
+        const hasExtraContact = Boolean(
+          convertingLeadId ||
+          bEmail.trim() ||
+          bPan.trim() ||
+          bAddress.trim() ||
+          bBrokerId ||
+          bBrokerName ||
+          bNotes.trim() ||
+          jointBuyers.length > 0,
+        );
+        const { booking: created, payment: createdPayment, customer: updatedCustomer } = await api.createBooking(activeSiteId, {
           buyerName: bName.trim(),
           buyerPhone: bPhone.trim(),
           unitRef: bUnit.trim(),
@@ -360,54 +370,54 @@ function SalesScreenContent(): React.ReactElement {
           status: 'booked',
           jointBuyers: jointBuyers.length > 0 ? jointBuyers : undefined,
           skipTokenRecord: true,
+          ...(tokenVal > 0
+            ? {
+                tokenPayment: {
+                  date: bPayDate.trim() ? toDDMMYYYY(bPayDate.trim()) : todayDDMMYYYY(),
+                  bankName: bPayBank.trim() || undefined,
+                  refNo: bPayRef.trim() || undefined,
+                  note: bPayNote.trim() || 'Booking token',
+                },
+              }
+            : {}),
+          ...(hasExtraContact
+            ? {
+                contact: {
+                  email: bEmail.trim(),
+                  pan: bPan.trim().toUpperCase(),
+                  address: bAddress.trim(),
+                  brokerId: bBrokerId,
+                  brokerName: bBrokerName,
+                  notes: bNotes.trim(),
+                  ...(convertingLeadId ? { convertingLeadId } : {}),
+                },
+              }
+            : {}),
         });
 
-        if (tokenVal > 0 && created?.id) {
-          await api.addPayment(created.id, {
-            amount: tokenVal,
-            mode: 'bank',
-            date: bPayDate.trim() ? toDDMMYYYY(bPayDate.trim()) : todayDDMMYYYY(),
-            bankName: bPayBank.trim() || undefined,
-            refNo: bPayRef.trim() || undefined,
-            note: bPayNote.trim() || 'Booking token',
-          });
+        if (created) {
+          setBookings((prev) => [created, ...prev]);
+          if (created.unitRef) {
+            const unitKey = created.unitRef.trim().toLowerCase();
+            setInventory((prev) =>
+              prev.map((u) => (u.unitNo.toLowerCase() === unitKey ? { ...u, status: 'booked' } : u)),
+            );
+          }
         }
-
-        if (convertingLeadId) {
-          await api.updateCustomer(convertingLeadId, {
-            name: bName.trim(),
-            phone: bPhone.trim(),
-            email: bEmail.trim(),
-            pan: bPan.trim().toUpperCase(),
-            address: bAddress.trim(),
-            unitRef: bUnit.trim(),
-            brokerId: bBrokerId,
-            brokerName: bBrokerName,
-            notes: bNotes.trim(),
-            jointBuyers,
-            inquiryStage: 'Converted',
-          });
-        } else if (
-          created?.id &&
-          (bEmail.trim() || bPan.trim() || bAddress.trim() || bBrokerId || bBrokerName || bNotes.trim() || jointBuyers.length > 0)
-        ) {
-          await api.editBookingContact(created.id, {
-            name: bName.trim(),
-            phone: bPhone.trim(),
-            email: bEmail.trim(),
-            pan: bPan.trim().toUpperCase(),
-            address: bAddress.trim(),
-            unitRef: bUnit.trim(),
-            brokerId: bBrokerId,
-            brokerName: bBrokerName,
-            notes: bNotes.trim(),
-            jointBuyers,
+        if (createdPayment) {
+          setPayments((prev) => [createdPayment, ...prev]);
+        }
+        if (updatedCustomer) {
+          setCustomers((prev) => {
+            const exists = prev.some((c) => c.id === updatedCustomer.id);
+            return exists
+              ? prev.map((c) => (c.id === updatedCustomer.id ? updatedCustomer : c))
+              : [updatedCustomer, ...prev];
           });
         }
 
         resetBookingForm();
         setShowBookingForm(false);
-        await load();
       } catch (e) {
         showAlert('Error', e instanceof Error ? e.message : 'Could not create booking');
       } finally {
@@ -459,7 +469,15 @@ function SalesScreenContent(): React.ReactElement {
         setPayRef('');
         setPayDate(todayDDMMYYYY());
         setPayChequeDate(todayDDMMYYYY());
-        await load();
+
+        if (res?.payment) {
+          setPayments((prev) => [res.payment, ...prev]);
+          setBookings((prev) =>
+            prev.map((bk) =>
+              bk.id === currentTarget.id ? { ...bk, collected: (bk.collected || 0) + res.payment.amount } : bk,
+            ),
+          );
+        }
 
         if (andGenerateReceipt && res?.payment) {
           await previewPaymentReceiptPdf(res.payment, currentTarget, activeSite || undefined);
@@ -478,7 +496,18 @@ function SalesScreenContent(): React.ReactElement {
         const apply = async () => {
           try {
             await (reverse ? api.reversePayment(p.id) : api.deleteReceipt(p.id));
-            await load();
+            if (reverse) {
+              setPayments((prev) => prev.map((item) => (item.id === p.id ? { ...item, reversed: true } : item)));
+              if (!p.reversed) {
+                setBookings((prev) =>
+                  prev.map((bk) =>
+                    bk.id === p.bookingId ? { ...bk, collected: Math.max(0, (bk.collected || 0) - p.amount) } : bk,
+                  ),
+                );
+              }
+            } else {
+              setPayments((prev) => prev.filter((item) => item.id !== p.id));
+            }
           } catch (error) {
             const reason = error instanceof Error ? error.message : 'Please retry.';
             if (Platform.OS === 'web') window.alert(reason); else showAlert(title, reason);
@@ -524,7 +553,14 @@ function SalesScreenContent(): React.ReactElement {
           onPress: async () => {
             try {
               await api.deleteBooking(b.id);
-              await load();
+              setBookings((prev) => prev.filter((item) => item.id !== b.id));
+              setPayments((prev) => prev.filter((p) => p.bookingId !== b.id));
+              if (b.unitRef) {
+                const unitKey = b.unitRef.trim().toLowerCase();
+                setInventory((prev) =>
+                  prev.map((u) => (u.unitNo.toLowerCase() === unitKey ? { ...u, status: 'available' } : u)),
+                );
+              }
             } catch (e) {
               showAlert('Error', e instanceof Error ? e.message : 'Could not delete');
             }
@@ -692,11 +728,31 @@ function SalesScreenContent(): React.ReactElement {
           ...(contactBooking ? {} : { inquirySource: source, sourceDetail: sourceDetail.trim(), budget: Number(budget.replace(/,/g, '')), interest, inquiryStage }),
         };
         if (details.budget !== undefined && (!Number.isFinite(details.budget) || details.budget < 0)) throw new Error('Enter a valid expected budget.');
-        if (contactBooking) await api.editBookingContact(contactBooking.id, details);
-        else if (editingCustId) await api.updateCustomer(editingCustId, details);
-        else await api.createCustomer(activeSiteId, { ...details, siteId: activeSiteId });
+        if (contactBooking) {
+          const res = await api.editBookingContact(contactBooking.id, details);
+          if (res?.booking) {
+            setBookings((prev) => prev.map((bk) => (bk.id === res.booking.id ? res.booking : bk)));
+          }
+          if (res?.customer) {
+            setCustomers((prev) => {
+              const exists = prev.some((c) => c.id === res.customer.id);
+              return exists
+                ? prev.map((c) => (c.id === res.customer.id ? res.customer : c))
+                : [res.customer, ...prev];
+            });
+          }
+        } else if (editingCustId) {
+          const res = await api.updateCustomer(editingCustId, details);
+          if (res?.customer) {
+            setCustomers((prev) => prev.map((c) => (c.id === res.customer.id ? res.customer : c)));
+          }
+        } else {
+          const res = await api.createCustomer(activeSiteId, { ...details, siteId: activeSiteId });
+          if (res?.customer) {
+            setCustomers((prev) => [res.customer, ...prev]);
+          }
+        }
         setShowCustModal(false);
-        await load();
       } catch (e) {
         showAlert('Error', e instanceof Error ? e.message : 'Could not save customer');
       } finally {
@@ -713,7 +769,7 @@ function SalesScreenContent(): React.ReactElement {
           onPress: async () => {
             try {
               await api.deleteCustomer(cust.id);
-              await load();
+              setCustomers((prev) => prev.filter((item) => item.id !== cust.id));
             } catch (e) {
               showAlert('Error', e instanceof Error ? e.message : 'Could not delete customer');
             }
