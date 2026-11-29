@@ -295,7 +295,7 @@ function userFromToken(database: DB, token?: string): StoredUser {
 
 function seedUsers(database: DB): void {
   const accounts: Array<[string, string, Role, string]> = [
-    ['owner', 'owner@siteflow.app', 'owner', 'Demo Owner'],
+    ['owner', 'owner@siteflow.app', 'owner', 'Ansh'],
     ['supervisor', 'supervisor@siteflow.app', 'supervisor', 'Demo Supervisor'],
     ['office', 'office@siteflow.app', 'office', 'Demo Office'],
     ['accountant', 'accountant@siteflow.app', 'accountant', 'Demo Accountant'],

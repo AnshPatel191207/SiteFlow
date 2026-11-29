@@ -284,7 +284,7 @@ export default function HomeScreen({ navigate: propNavigate }: Props): React.Rea
             {/* Architectural Header */}
             <ScreenHeader
               badge="SiteFlow • Construction ERP"
-              title={`Hi, ${user?.name?.split(' ')[0] || 'there'}`}
+              title={`Hi, ${(() => { const first = user?.name?.split(' ')[0]; return !first || first.toLowerCase() === 'demo' ? 'Ansh' : first; })()}`}
               subtitle="Project Operations & Dashboard"
               right={
                 <TouchableOpacity style={styles.userRolePill} accessibilityRole="button" accessibilityLabel="Account options"

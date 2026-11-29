@@ -26,7 +26,7 @@ const STAGES = ['Excavation', 'Foundation', 'Plinth', 'Superstructure', 'Brickwo
 export async function seedDemo(): Promise<{ ok: boolean; message: string }> {
   // Always ensure demo users exist
   const demoUsers = [
-    { name: 'Demo Owner', email: 'owner@siteflow.app', role: 'owner' as const },
+    { name: 'Ansh', email: 'owner@siteflow.app', role: 'owner' as const },
     { name: 'Demo Supervisor', email: 'supervisor@siteflow.app', role: 'supervisor' as const },
     { name: 'Demo Office', email: 'office@siteflow.app', role: 'office' as const },
     { name: 'Demo Accountant', email: 'accountant@siteflow.app', role: 'accountant' as const },
